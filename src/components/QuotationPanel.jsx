@@ -21,6 +21,8 @@ export default function QuotationPanel({
   boq,
   rateOverrides,
   setRateOverrides,
+  materialRateOverrides,
+  setMaterialRateOverrides,
   setCustomItems,
   taxPct,
   setTaxPct,
@@ -152,6 +154,26 @@ export default function QuotationPanel({
                   {mep.waterSupplyPipeFt}ft Water • {mep.gutterPipeFt}ft Gutter
                 </div>
               </div>
+              <div className="col-span-2 bg-slate-900/80 border border-amber-500/25 rounded-xl p-2.5 grid grid-cols-3 gap-2 text-[10px]">
+                <div>
+                  <div className="text-slate-400 uppercase">Mud (Exc/Fill)</div>
+                  <div className="font-mono-cad font-bold text-amber-300">
+                    {boq.earthAndBulk.mudExcavationCuFt.toLocaleString()} / {boq.earthAndBulk.mudFillCuFt.toLocaleString()} cf
+                  </div>
+                </div>
+                <div>
+                  <div className="text-slate-400 uppercase">Sand / Jelly</div>
+                  <div className="font-mono-cad font-bold text-sky-300">
+                    {boq.earthAndBulk.sandCuFt.toLocaleString()} / {boq.earthAndBulk.aggregateCuFt.toLocaleString()} cf
+                  </div>
+                </div>
+                <div>
+                  <div className="text-slate-400 uppercase">Cement / Rods</div>
+                  <div className="font-mono-cad font-bold text-emerald-300">
+                    {boq.earthAndBulk.cementBags} Bg • {boq.earthAndBulk.totalRebarKg} kg
+                  </div>
+                </div>
+              </div>
             </div>
 
             <div className="bg-slate-900/70 border border-slate-800 rounded-xl p-3 space-y-1.5">
@@ -171,29 +193,52 @@ export default function QuotationPanel({
               )}
             </div>
 
-            {/* Small Construction Materials Breakdown */}
+            {/* Small Construction Materials Breakdown with Editable Exact Rates */}
             <div className="bg-slate-900/75 border border-sky-500/30 rounded-xl p-3 space-y-2">
               <button
                 onClick={() => setShowSmallMaterials((v) => !v)}
                 className="w-full flex items-center justify-between text-xs font-semibold text-sky-300 cursor-pointer"
               >
-                <span>Small Construction Materials Takeoff ({boq.smallMaterials.length})</span>
+                <span>Mud, Sand, Rods & Small Materials ({boq.smallMaterials.length})</span>
                 <span className="text-[10px] text-slate-400">{showSmallMaterials ? 'Hide' : 'Show'}</span>
               </button>
               {showSmallMaterials && (
-                <div className="space-y-1 max-h-52 overflow-y-auto pr-1">
-                  {boq.smallMaterials.map((sm, idx) => (
+                <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+                  {boq.smallMaterials.map((sm) => (
                     <div
-                      key={idx}
-                      className="flex items-center justify-between text-[11px] bg-slate-950/70 px-2.5 py-1.5 rounded-lg border border-slate-800/80"
+                      key={sm.id}
+                      className="text-[11px] bg-slate-950/70 px-2.5 py-1.5 rounded-lg border border-slate-800/80 space-y-1"
                     >
-                      <div className="min-w-0">
-                        <div className="text-slate-200 truncate">{sm.name}</div>
-                        <div className="text-[9.5px] text-slate-500">{sm.group}</div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-slate-200 truncate">{sm.name}</div>
+                          <div className="text-[9.5px] text-slate-500">{sm.group}</div>
+                        </div>
+                        <span className="font-mono-cad text-amber-300 font-semibold shrink-0">
+                          {sm.qty.toLocaleString()} {sm.unit}
+                        </span>
                       </div>
-                      <span className="font-mono-cad text-amber-300 font-semibold shrink-0 ml-2">
-                        {sm.qty.toLocaleString()} {sm.unit}
-                      </span>
+                      <div className="flex items-center justify-between text-[10px] pt-1 border-t border-slate-800/60">
+                        <label className="flex items-center gap-1 text-slate-400">
+                          <span>Exact Rate $:</span>
+                          <input
+                            type="number"
+                            min={0}
+                            step={0.05}
+                            value={materialRateOverrides?.[sm.id] ?? sm.rateUSD}
+                            onChange={(e) =>
+                              setMaterialRateOverrides?.((prev) => ({
+                                ...prev,
+                                [sm.id]: Number(e.target.value) || 0,
+                              }))
+                            }
+                            className="w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[10px] font-mono-cad text-slate-200"
+                          />
+                        </label>
+                        <span className="font-mono-cad text-sky-300 font-semibold">
+                          {formatMoney(sm.totalUSD, cur)}
+                        </span>
+                      </div>
                     </div>
                   ))}
                 </div>

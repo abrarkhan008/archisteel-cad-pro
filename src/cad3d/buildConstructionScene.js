@@ -2,6 +2,33 @@ import * as THREE from 'three';
 import { FLOOR_FINISHES } from '../data/presets';
 import { getRoomPaint } from '../utils/calculations';
 
+function makeHotspotSprite(numStr, isSelected = false) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  ctx.beginPath();
+  ctx.arc(64, 64, 48, 0, Math.PI * 2);
+  ctx.fillStyle = isSelected ? '#f59e0b' : 'rgba(15, 23, 42, 0.88)';
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = isSelected ? '#ffffff' : 'rgba(248, 250, 252, 0.85)';
+  ctx.stroke();
+
+  ctx.fillStyle = isSelected ? '#0f172a' : '#f8fafc';
+  ctx.font = 'bold 44px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(numStr, 64, 66);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  const mat = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(2.4, 2.4, 1);
+  return sprite;
+}
+
 function makeTextSprite(text, { bg = 'rgba(15,23,42,0.88)', fg = '#f8fafc', border = '#f59e0b', scale = 1 } = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = 560;
@@ -374,13 +401,31 @@ function buildRoomInteriors(parent, room, floorY, options) {
     const stepH = room.height / steps;
     const halfW = Math.min(room.width * 0.42, room.fixtures?.width || 4);
     for (let s = 0; s < steps; s++) {
+      const ty = (s + 0.5) * stepH;
       const isSecondFlight = s >= steps / 2;
       const stepX = isSecondFlight ? cx + halfW * 0.52 : cx - halfW * 0.52;
       const idx = isSecondFlight ? steps - 1 - s : s;
       const stepZ = room.z + 2 + idx * ((room.depth - 4) / (steps / 2));
-      addBox(parent, halfW, stepH * 0.6, 1.2, stepX, fY + (s + 0.5) * stepH, stepZ, woodMat, { userData: ud });
+      addBox(parent, halfW, stepH * 0.6, 1.2, stepX, ty + fY, stepZ, woodMat, { userData: ud });
     }
     addBox(parent, halfW * 2.1, 0.4, 2.4, cx, fY + room.height / 2, room.z + room.depth - 1.6, marbleMat, { userData: ud });
+  } else if (room.type === 'pool') {
+    const poolWater = new THREE.MeshStandardMaterial({
+      color: '#06b6d4',
+      emissive: isNight ? '#0891b2' : '#0284c7',
+      emissiveIntensity: isNight ? 0.85 : 0.25,
+      metalness: 0.35,
+      roughness: 0.08,
+      transparent: true,
+      opacity: 0.84,
+    });
+    const copingMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.35 });
+    // Pool Coping Rim & Water Surface
+    addBox(parent, room.width, 0.45, 0.6, cx, fY + 0.22, room.z + 0.3, copingMat, { userData: ud });
+    addBox(parent, room.width, 0.45, 0.6, cx, fY + 0.22, room.z + room.depth - 0.3, copingMat, { userData: ud });
+    addBox(parent, 0.6, 0.45, room.depth, room.x + 0.3, fY + 0.22, cz, copingMat, { userData: ud });
+    addBox(parent, 0.6, 0.45, room.depth, room.x + room.width - 0.3, fY + 0.22, cz, copingMat, { userData: ud });
+    addBox(parent, room.width - 1.0, 0.3, room.depth - 1.0, cx, fY + 0.28, cz, poolWater, { castShadow: false, userData: ud });
   }
 
   if (showElectrical) {
@@ -822,6 +867,8 @@ export function buildConstructionScene(project, structural, options = {}) {
     selectedItem = null,
     constructionStage = 'painted', // 'rods' | 'unpainted' | 'painted'
     isolatedRoomId = null,
+    dollhouseCutaway = false,
+    showHotspots = true,
   } = options;
 
   if (isolatedRoomId) {
@@ -937,9 +984,18 @@ export function buildConstructionScene(project, structural, options = {}) {
       const topY = (maxVisibleFloor + 1) * structure.floorHeight;
       const bottomY = hasBasement ? -basementH : 0.3;
       const h = Math.max(2, topY - bottomY);
-      addBox(root, p.sizeFt, h, p.sizeFt, p.x, bottomY + h / 2, p.z, pillarMat, {
+      const isPillarSel = selectedItem?.kind === 'pillar' && selectedItem?.id === p.id;
+      const pMat = isPillarSel
+        ? new THREE.MeshStandardMaterial({ color: '#f59e0b', emissive: '#b45309', emissiveIntensity: 0.65, roughness: 0.3 })
+        : pillarMat;
+      addBox(root, p.sizeFt, h, p.sizeFt, p.x, bottomY + h / 2, p.z, pMat, {
         userData: { kind: 'pillar', id: p.id },
       });
+      if (isPillarSel) {
+        const pLbl = makeTextSprite(`PILLAR ${p.gridLabel} (${p.sizeInch}")`, { border: '#f59e0b', scale: 0.72 });
+        pLbl.position.set(p.x, topY + 1.5, p.z);
+        root.add(pLbl);
+      }
       addBox(root, p.sizeFt * 2.2, 0.25, p.sizeFt * 2.2, p.x, bottomY + 0.1, p.z, beamMat, { castShadow: false });
     });
 
@@ -962,9 +1018,10 @@ export function buildConstructionScene(project, structural, options = {}) {
 
   // 3. Rooms, Walls & Interiors
   const plasterTex = isUnpainted ? createPlasterBrickTexture() : null;
-  rooms.forEach((room) => {
+  rooms.forEach((room, roomIdx) => {
     if (room.floor === -1 && !hasBasement) return;
     if (visibleFloor !== 'all' && room.floor > Number(visibleFloor)) return;
+    if (dollhouseCutaway && visibleFloor !== 'all' && room.floor !== Number(visibleFloor)) return;
 
     const floorY = room.floor === -1 ? -basementH : room.floor * structure.floorHeight;
     const isSelected = selectedItem?.kind === 'room' && selectedItem?.id === room.id;
@@ -974,7 +1031,8 @@ export function buildConstructionScene(project, structural, options = {}) {
     const floorTex = createFloorTexture(fin.id, fin.color, isUnpainted || isRods);
     const floorMat = new THREE.MeshStandardMaterial({
       map: floorTex,
-      roughness: isUnpainted ? 0.9 : 0.45,
+      roughness: isUnpainted ? 0.9 : 0.35,
+      metalness: fin.id === 'italian-marble' ? 0.08 : 0.02,
       transparent: isRods,
       opacity: isRods ? 0.3 : 1,
     });
@@ -1009,14 +1067,16 @@ export function buildConstructionScene(project, structural, options = {}) {
       });
 
       const wt = room.wallThickness || 0.65;
-      const wallH = room.type === 'balcony' ? 3.4 : room.height - 0.35;
+      const wallH = room.type === 'balcony' ? 3.4 : dollhouseCutaway ? Math.min(8.2, room.height - 0.8) : room.height - 0.35;
       const wallCenterY = floorY + 0.35 + wallH / 2;
 
-      if (room.type === 'parking') {
+      if (room.type === 'pool') {
+        // Pool has no walls
+      } else if (room.type === 'parking') {
         addBox(root, wt, wallH, room.depth, room.x + wt / 2, wallCenterY, room.z + room.depth / 2, wallMat, {
           userData: { kind: 'room', id: room.id },
         });
-        if (room.fixtures?.pergola && !xrayWalls) {
+        if (room.fixtures?.pergola && !xrayWalls && !dollhouseCutaway) {
           const pergMat = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.5, roughness: 0.4 });
           const slats = Math.floor(room.depth / 2.2);
           for (let s = 0; s <= slats; s++) {
@@ -1045,7 +1105,7 @@ export function buildConstructionScene(project, structural, options = {}) {
         }
       }
 
-      if (showRoof && !xrayWalls && room.type !== 'balcony') {
+      if (showRoof && !xrayWalls && !dollhouseCutaway && room.type !== 'balcony' && room.type !== 'pool') {
         const slabMat = new THREE.MeshStandardMaterial({ color: isUnpainted ? '#94a3b8' : '#e2e8f0', roughness: 0.8 });
         addBox(root, room.width + 0.4, 0.4, room.depth + 0.4, room.x + room.width / 2, floorY + room.height + 0.1, room.z + room.depth / 2, slabMat);
       }
@@ -1057,11 +1117,30 @@ export function buildConstructionScene(project, structural, options = {}) {
           accentHex: accent.hex,
         });
       }
+
+      // Warm Interior Sunset / Night Glow Pool (like Palm Villas dollhouse & sunset views)
+      if (isNight && room.type !== 'pool') {
+        const glow = new THREE.PointLight('#fbbf24', 18, Math.max(room.width, room.depth) * 1.4, 1.8);
+        glow.position.set(room.x + room.width / 2, floorY + room.height - 2.2, room.z + room.depth / 2);
+        root.add(glow);
+      }
+    }
+
+    // Floating Numbered Hotspot Badge (01, 02, 03...)
+    if (showHotspots) {
+      const hs = makeHotspotSprite(String(roomIdx + 1).padStart(2, '0'), isSelected);
+      hs.position.set(
+        room.x + room.width / 2,
+        floorY + (dollhouseCutaway ? 4.5 : room.height * 0.72),
+        room.z + room.depth / 2
+      );
+      hs.userData = { kind: 'room', id: room.id };
+      root.add(hs);
     }
   });
 
   // 4. Front Architectural Facade Design (works even without garden!)
-  if (!isRods) {
+  if (!isRods && !dollhouseCutaway) {
     buildFrontFacadeDesign(root, project, structural, isUnpainted);
   }
 
@@ -1074,7 +1153,9 @@ export function buildConstructionScene(project, structural, options = {}) {
   }
 
   // 6. Rooftop Overhead Water Tank & Underground Sump Tank
-  buildWaterTanks(root, project, isRods);
+  if (!dollhouseCutaway) {
+    buildWaterTanks(root, project, isRods);
+  }
 
   // 6B. Plumbing Water Supply, Drainage/Sewer Stacks, Manholes & Rainwater Roof Gutters
   if (showPlumbing) {
@@ -1089,7 +1170,7 @@ export function buildConstructionScene(project, structural, options = {}) {
 
   // 7. Optional Rooftop Shed
   const shed = structure.rooftopShed;
-  if (shed?.enabled && showRoof && !isRods && (visibleFloor === 'all' || Number(visibleFloor) >= structure.floors - 1)) {
+  if (shed?.enabled && showRoof && !isRods && !dollhouseCutaway && (visibleFloor === 'all' || Number(visibleFloor) >= structure.floors - 1)) {
     const roofY = structure.floors * structure.floorHeight + 0.3;
     const sw = shed.width || 20;
     const sd = shed.depth || 16;

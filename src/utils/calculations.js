@@ -42,7 +42,7 @@ export function getRoomPaint(room, paintConfig) {
 }
 
 export function computeStructuralPlan(project) {
-  const { plot, structure, rooms } = project;
+  const { plot, structure, rooms, pillarEdits } = project;
   const hasBasement = Boolean(structure.hasBasement);
   const basementH = structure.basementHeight || 9.5;
   const groundRooms = rooms.filter((r) => r.floor === 0);
@@ -68,16 +68,29 @@ export function computeStructuralPlan(project) {
     zAxes.push(Number((minZ + (spanD * j) / (rowsZCount - 1)).toFixed(2)));
   }
 
+  const deletedSet = new Set(pillarEdits?.deleted || []);
+  const movedMap = pillarEdits?.moved || {};
   const pillars = [];
-  const pillarSizeFt = (structure.pillarSizeInch || 12) / 12;
 
   xAxes.forEach((px, xi) => {
     zAxes.forEach((pz, zi) => {
+      const id = `C-${String.fromCharCode(65 + xi)}${zi + 1}`;
+      if (deletedSet.has(id)) return;
+      const ov = movedMap[id] || {};
+      const finalX = ov.x !== undefined ? Number(ov.x) : px;
+      const finalZ = ov.z !== undefined ? Number(ov.z) : pz;
+      const sizeInch = ov.sizeInch !== undefined ? Number(ov.sizeInch) : (structure.pillarSizeInch || 12);
+      const sizeFt = sizeInch / 12;
+
       const supportingFloors = [];
       for (let f = 0; f < structure.floors; f++) {
-        const floorRooms = rooms.filter((r) => r.floor === f);
+        const floorRooms = rooms.filter((r) => r.floor === f && r.type !== 'pool');
         const nearRoom = floorRooms.some(
-          (r) => px >= r.x - 1.5 && px <= r.x + r.width + 1.5 && pz >= r.z - 1.5 && pz <= r.z + r.depth + 1.5
+          (r) =>
+            finalX >= r.x - 2 &&
+            finalX <= r.x + r.width + 2 &&
+            finalZ >= r.z - 2 &&
+            finalZ <= r.z + r.depth + 2
         );
         if (nearRoom || f === 0) {
           supportingFloors.push(f);
@@ -85,15 +98,34 @@ export function computeStructuralPlan(project) {
       }
 
       pillars.push({
-        id: `C-${String.fromCharCode(65 + xi)}${zi + 1}`,
+        id,
         gridLabel: `${String.fromCharCode(65 + xi)}${zi + 1}`,
-        x: px,
-        z: pz,
-        sizeFt: pillarSizeFt,
-        sizeInch: structure.pillarSizeInch || 12,
-        topFloor: Math.max(...supportingFloors, 0),
+        x: finalX,
+        z: finalZ,
+        sizeFt,
+        sizeInch,
+        topFloor: ov.topFloor !== undefined ? ov.topFloor : Math.max(...supportingFloors, 0),
         hasBasement,
+        isCustom: false,
       });
+    });
+  });
+
+  // Append user-added custom pillars
+  (pillarEdits?.added || []).forEach((cp, idx) => {
+    if (deletedSet.has(cp.id)) return;
+    const ov = movedMap[cp.id] || {};
+    const sizeInch = ov.sizeInch ?? cp.sizeInch ?? (structure.pillarSizeInch || 12);
+    pillars.push({
+      id: cp.id,
+      gridLabel: cp.gridLabel || `P${idx + 1}`,
+      x: ov.x !== undefined ? Number(ov.x) : Number(cp.x),
+      z: ov.z !== undefined ? Number(ov.z) : Number(cp.z),
+      sizeFt: sizeInch / 12,
+      sizeInch,
+      topFloor: ov.topFloor ?? cp.topFloor ?? Math.max(0, structure.floors - 1),
+      hasBasement,
+      isCustom: true,
     });
   });
 
@@ -109,13 +141,18 @@ export function computeStructuralPlan(project) {
     0
   );
 
-  const colAreaSqFt = pillarSizeFt * pillarSizeFt;
-  const columnConcreteCuFt = totalPillarHeightFt * colAreaSqFt;
+  const columnConcreteCuFt = pillars.reduce(
+    (sum, p) =>
+      sum +
+      ((p.topFloor + 1) * structure.floorHeight + (hasBasement ? basementH : 0) + (structure.foundationDepthFt || 5)) *
+        (p.sizeFt * p.sizeFt),
+    0
+  );
   const beamAreaSqFt =
     ((structure.pillarSizeInch || 12) / 12) * ((structure.beamDepthInch || 15) / 12);
   const beamConcreteCuFt = totalBeamLengthFt * beamAreaSqFt;
 
-  const builtUpSqFt = rooms.reduce((s, r) => s + r.width * r.depth, 0);
+  const builtUpSqFt = rooms.filter((r) => r.type !== 'pool').reduce((s, r) => s + r.width * r.depth, 0);
   const slabThicknessFt = (structure.slabThicknessInch || 6) / 12;
   const slabConcreteCuFt = builtUpSqFt * slabThicknessFt;
 
@@ -140,6 +177,7 @@ export function computeStructuralPlan(project) {
     totalConcreteCuFt,
     totalConcreteM3,
     totalRebarKg,
+    totalPillarHeightFt,
     actualSpacingX,
     actualSpacingZ,
     hasBasement,

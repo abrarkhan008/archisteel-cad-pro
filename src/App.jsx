@@ -3,6 +3,7 @@ import {
   Building2,
   Columns2,
   Compass,
+  Eye,
   FileSpreadsheet,
   FileText,
   Flame,
@@ -25,6 +26,7 @@ import {
   formatArea,
   formatMoney,
 } from './utils/calculations';
+import { generateHomeFromSite } from './utils/autoGeneratePlan';
 import { exportToExcel, exportToPDF } from './utils/exporters';
 import Viewport3D from './components/Viewport3D';
 import Blueprint2D from './components/Blueprint2D';
@@ -37,6 +39,7 @@ function mergeProjectDefaults(saved) {
     ...base,
     ...saved,
     facade: { ...base.facade, ...(saved.facade || {}) },
+    pillarEdits: { moved: {}, deleted: [], added: [], ...(saved.pillarEdits || {}) },
     structure: {
       ...base.structure,
       ...(saved.structure || {}),
@@ -49,18 +52,18 @@ function mergeProjectDefaults(saved) {
 }
 
 export default function App() {
-  const [activePart, setActivePart] = useState('construction'); // 'construction' | 'welding'
-  const [viewMode, setViewMode] = useState('3d'); // '3d' | '2d' | 'split'
+  const [activePart, setActivePart] = useState('construction');
+  const [viewMode, setViewMode] = useState('3d');
   const [project, setProject] = useState(() => {
     try {
-      const saved = localStorage.getItem('archisteel_project_v2');
+      const saved = localStorage.getItem('archisteel_project_v3');
       if (saved) return mergeProjectDefaults(JSON.parse(saved));
     } catch {}
-    return structuredClone(CONSTRUCTION_PRESETS['luxury-duplex']);
+    return mergeProjectDefaults(CONSTRUCTION_PRESETS['luxury-duplex']);
   });
   const [welding, setWelding] = useState(() => {
     try {
-      const saved = localStorage.getItem('archisteel_welding_v2');
+      const saved = localStorage.getItem('archisteel_welding_v3');
       if (saved) return JSON.parse(saved);
     } catch {}
     return structuredClone(WELDING_PRESETS['gear-rolling-shutter']);
@@ -68,13 +71,13 @@ export default function App() {
 
   React.useEffect(() => {
     try {
-      localStorage.setItem('archisteel_project_v2', JSON.stringify(project));
+      localStorage.setItem('archisteel_project_v3', JSON.stringify(project));
     } catch {}
   }, [project]);
 
   React.useEffect(() => {
     try {
-      localStorage.setItem('archisteel_welding_v2', JSON.stringify(welding));
+      localStorage.setItem('archisteel_welding_v3', JSON.stringify(welding));
     } catch {}
   }, [welding]);
 
@@ -85,10 +88,12 @@ export default function App() {
   const [showElectrical, setShowElectrical] = useState(false);
   const [showPlumbing, setShowPlumbing] = useState(false);
   const [showRoof, setShowRoof] = useState(true);
-  const [constructionStage, setConstructionStage] = useState('painted'); // 'rods' | 'unpainted' | 'painted'
+  const [constructionStage, setConstructionStage] = useState('painted');
   const [isolatedRoomId, setIsolatedRoomId] = useState(null);
+  const [clientView, setClientView] = useState(false);
 
   const [rateOverrides, setRateOverrides] = useState({});
+  const [materialRateOverrides, setMaterialRateOverrides] = useState({});
   const [customItems, setCustomItems] = useState([]);
   const [taxPct, setTaxPct] = useState(5);
   const [exportingPDF, setExportingPDF] = useState(false);
@@ -103,16 +108,37 @@ export default function App() {
   const siteMetrics = useMemo(() => analyzeSite(project, structural), [project, structural]);
   const mep = useMemo(() => computeMEPAndPaint(project), [project]);
   const boq = useMemo(
-    () => computeConstructionBOQ(project, structural, siteMetrics, mep, rateOverrides, customItems, taxPct),
-    [project, structural, siteMetrics, mep, rateOverrides, customItems, taxPct]
+    () =>
+      computeConstructionBOQ(
+        project,
+        structural,
+        siteMetrics,
+        mep,
+        rateOverrides,
+        customItems,
+        taxPct,
+        materialRateOverrides
+      ),
+    [project, structural, siteMetrics, mep, rateOverrides, customItems, taxPct, materialRateOverrides]
   );
   const weldingCalc = useMemo(() => computeWeldingFabrication(welding), [welding]);
 
   const handleLoadPreset = (presetId) => {
     const preset = CONSTRUCTION_PRESETS[presetId];
     if (!preset) return;
-    setProject(structuredClone(preset));
+    setProject(mergeProjectDefaults(preset));
     setSelectedItem(preset.rooms[0] ? { kind: 'room', id: preset.rooms[0].id } : null);
+    setVisibleFloor('all');
+    setIsolatedRoomId(null);
+  };
+
+  const handleAutoGenerateHome = (autoCfg) => {
+    const generated = generateHomeFromSite({
+      ...autoCfg,
+      baseProject: project,
+    });
+    setProject(mergeProjectDefaults(generated));
+    setSelectedItem(generated.rooms[0] ? { kind: 'room', id: generated.rooms[0].id } : null);
     setVisibleFloor('all');
     setIsolatedRoomId(null);
   };
@@ -151,7 +177,7 @@ export default function App() {
           : type === 'washroom'
           ? { shower: true, vanityWidth: 3.5, wc: true }
           : { bedSize: 'Queen', wardrobeWidth: 6 },
-      electrical: { lights: 4, sockets: 4, ac: type === 'washroom' || type === 'parking' ? 0 : 1, tvPoint: 1 },
+      electrical: { lights: 4, sockets: 4, ac: type === 'washroom' || type === 'parking' || type === 'pool' ? 0 : 1, tvPoint: 1 },
     };
     setProject((prev) => ({ ...prev, rooms: [...prev.rooms, newRoom] }));
     setSelectedItem({ kind: 'room', id });
@@ -162,6 +188,66 @@ export default function App() {
     setProject((prev) => ({
       ...prev,
       rooms: prev.rooms.filter((r) => r.id !== roomId),
+    }));
+    setSelectedItem(null);
+  };
+
+  // Pillar Editing Handlers (touch/drag/resize/add/delete pillars)
+  const handleUpdatePillar = (pillarId, patch) => {
+    setProject((prev) => {
+      const edits = prev.pillarEdits || { moved: {}, deleted: [], added: [] };
+      return {
+        ...prev,
+        pillarEdits: {
+          ...edits,
+          moved: {
+            ...edits.moved,
+            [pillarId]: { ...(edits.moved?.[pillarId] || {}), ...patch },
+          },
+        },
+      };
+    });
+  };
+
+  const handleAddPillar = () => {
+    const id = `CP-${Date.now()}`;
+    const newPillar = {
+      id,
+      gridLabel: `P${(project.pillarEdits?.added?.length || 0) + 1}`,
+      x: Math.round(project.plot.width / 2),
+      z: Math.round(project.plot.depth / 2),
+      sizeInch: project.structure.pillarSizeInch || 12,
+      topFloor: Math.max(0, project.structure.floors - 1),
+    };
+    setProject((prev) => {
+      const edits = prev.pillarEdits || { moved: {}, deleted: [], added: [] };
+      return {
+        ...prev,
+        pillarEdits: { ...edits, added: [...(edits.added || []), newPillar] },
+      };
+    });
+    setSelectedItem({ kind: 'pillar', id });
+  };
+
+  const handleDeletePillar = (pillarId) => {
+    setProject((prev) => {
+      const edits = prev.pillarEdits || { moved: {}, deleted: [], added: [] };
+      return {
+        ...prev,
+        pillarEdits: {
+          ...edits,
+          deleted: [...(edits.deleted || []), pillarId],
+          added: (edits.added || []).filter((p) => p.id !== pillarId),
+        },
+      };
+    });
+    setSelectedItem(null);
+  };
+
+  const handleResetPillars = () => {
+    setProject((prev) => ({
+      ...prev,
+      pillarEdits: { moved: {}, deleted: [], added: [] },
     }));
     setSelectedItem(null);
   };
@@ -299,7 +385,7 @@ export default function App() {
             <select
               value={project.id}
               onChange={(e) => handleLoadPreset(e.target.value)}
-              className="hidden md:block bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 max-w-[185px]"
+              className="hidden md:block bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 max-w-[175px]"
             >
               {Object.values(CONSTRUCTION_PRESETS).map((p) => (
                 <option key={p.id} value={p.id}>
@@ -329,6 +415,24 @@ export default function App() {
             ))}
           </div>
 
+          {activePart === 'construction' && (
+            <button
+              onClick={() => {
+                setClientView((v) => !v);
+                if (!clientView) setViewMode('3d');
+              }}
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition ${
+                clientView
+                  ? 'bg-amber-100 text-slate-950 border-amber-200 shadow-lg'
+                  : 'bg-slate-900 border-slate-700 text-amber-300 hover:border-amber-400'
+              }`}
+              title="Luxury Client Presentation Showcase (like Palm Villas)"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">{clientView ? 'Exit Client' : 'Client View'}</span>
+            </button>
+          )}
+
           <button
             onClick={() =>
               setProject((p) => ({ ...p, unit: p.unit === 'ft' ? 'm' : 'ft' }))
@@ -339,44 +443,53 @@ export default function App() {
             {project.unit === 'm' ? 'M' : 'FT'}
           </button>
 
-          <button
-            onClick={() => setShowQuoteDesktop((s) => !s)}
-            className={`hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium cursor-pointer ${
-              showQuoteDesktop
-                ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
-                : 'bg-slate-900 border-slate-700 text-slate-300'
-            }`}
-          >
-            <Receipt className="w-3.5 h-3.5" />
-            <span>Quote</span>
-          </button>
+          {!clientView && (
+            <button
+              onClick={() => setShowQuoteDesktop((s) => !s)}
+              className={`hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium cursor-pointer ${
+                showQuoteDesktop
+                  ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                  : 'bg-slate-900 border-slate-700 text-slate-300'
+              }`}
+            >
+              <Receipt className="w-3.5 h-3.5" />
+              <span>Quote</span>
+            </button>
+          )}
         </div>
       </header>
 
       <div className="flex-1 flex min-h-0 relative">
-        <aside className="hidden lg:block w-[345px] shrink-0 border-r border-slate-800 h-full overflow-hidden">
-          <InspectorPanel
-            activePart={activePart}
-            project={project}
-            setProject={setProject}
-            structural={structural}
-            siteMetrics={siteMetrics}
-            welding={welding}
-            setWelding={setWelding}
-            weldingCalc={weldingCalc}
-            selectedItem={selectedItem}
-            onSelectItem={setSelectedItem}
-            onUpdateRoom={handleUpdateRoom}
-            onAddRoom={handleAddRoom}
-            onDeleteRoom={handleDeleteRoom}
-            onAddPot={handleAddPot}
-            onUpdatePot={handleUpdatePot}
-            onDeletePot={handleDeletePot}
-            onDuplicateFloor={handleDuplicateFloor}
-            isolatedRoomId={isolatedRoomId}
-            setIsolatedRoomId={setIsolatedRoomId}
-          />
-        </aside>
+        {!clientView && (
+          <aside className="hidden lg:block w-[345px] shrink-0 border-r border-slate-800 h-full overflow-hidden">
+            <InspectorPanel
+              activePart={activePart}
+              project={project}
+              setProject={setProject}
+              structural={structural}
+              siteMetrics={siteMetrics}
+              welding={welding}
+              setWelding={setWelding}
+              weldingCalc={weldingCalc}
+              selectedItem={selectedItem}
+              onSelectItem={setSelectedItem}
+              onUpdateRoom={handleUpdateRoom}
+              onAddRoom={handleAddRoom}
+              onDeleteRoom={handleDeleteRoom}
+              onAddPot={handleAddPot}
+              onUpdatePot={handleUpdatePot}
+              onDeletePot={handleDeletePot}
+              onDuplicateFloor={handleDuplicateFloor}
+              isolatedRoomId={isolatedRoomId}
+              setIsolatedRoomId={setIsolatedRoomId}
+              onUpdatePillar={handleUpdatePillar}
+              onAddPillar={handleAddPillar}
+              onDeletePillar={handleDeletePillar}
+              onResetPillars={handleResetPillars}
+              onAutoGenerateHome={handleAutoGenerateHome}
+            />
+          </aside>
+        )}
 
         <main className="flex-1 flex flex-col min-w-0 min-h-0 relative">
           <div className="lg:hidden flex items-center justify-between gap-2 px-3 py-1.5 bg-slate-900/90 border-b border-slate-800 text-[11px]">
@@ -427,6 +540,7 @@ export default function App() {
                   setConstructionStage={setConstructionStage}
                   isolatedRoomId={isolatedRoomId}
                   setIsolatedRoomId={setIsolatedRoomId}
+                  clientView={clientView}
                 />
               </div>
             )}
@@ -444,6 +558,7 @@ export default function App() {
                   onSelectItem={setSelectedItem}
                   onUpdateRoom={handleUpdateRoom}
                   onUpdatePot={handleUpdatePot}
+                  onUpdatePillar={handleUpdatePillar}
                   visibleFloor={visibleFloor}
                   setVisibleFloor={setVisibleFloor}
                   showStructure={showStructure}
@@ -464,7 +579,8 @@ export default function App() {
                   <span>PLOT: <strong className="text-slate-200">{project.plot.width}×{project.plot.depth} ft</strong></span>
                   <span>BUILT: <strong className="text-emerald-300">{formatArea(siteMetrics.totalBuiltUpSqFt, project.unit)}</strong></span>
                   <span>PILLARS: <strong className="text-amber-300">{structural.pillarCount} RCC</strong></span>
-                  <span>STAGE: <strong className="text-sky-300">{constructionStage.toUpperCase()}</strong></span>
+                  <span>SAND: <strong className="text-sky-300">{boq.earthAndBulk.sandCuFt.toLocaleString()} cf</strong></span>
+                  <span>MUD: <strong className="text-amber-200">{boq.earthAndBulk.mudExcavationCuFt.toLocaleString()} cf</strong></span>
                 </div>
                 <div>
                   ESTIMATE: <strong className="text-amber-300">{formatMoney(boq.grandTotalUSD, cur)}</strong>
@@ -485,8 +601,8 @@ export default function App() {
           </div>
         </main>
 
-        {showQuoteDesktop && (
-          <aside className="hidden lg:block w-[365px] shrink-0 border-l border-slate-800 h-full overflow-hidden">
+        {!clientView && showQuoteDesktop && (
+          <aside className="hidden lg:block w-[370px] shrink-0 border-l border-slate-800 h-full overflow-hidden">
             <QuotationPanel
               activePart={activePart}
               project={project}
@@ -497,6 +613,8 @@ export default function App() {
               boq={boq}
               rateOverrides={rateOverrides}
               setRateOverrides={setRateOverrides}
+              materialRateOverrides={materialRateOverrides}
+              setMaterialRateOverrides={setMaterialRateOverrides}
               setCustomItems={setCustomItems}
               taxPct={taxPct}
               setTaxPct={setTaxPct}
@@ -514,7 +632,7 @@ export default function App() {
             <div className="bg-slate-950 border-t border-amber-500/30 rounded-t-2xl h-[78dvh] flex flex-col overflow-hidden shadow-2xl">
               <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-800 bg-slate-900/90">
                 <span className="text-xs font-display font-semibold uppercase tracking-wider text-amber-300">
-                  {mobileSheet === 'inspector' ? 'CAD Designer, Stages & Paint' : 'Quotation, Materials & Export'}
+                  {mobileSheet === 'inspector' ? 'CAD Designer, Auto-Plan & Pillars' : 'Quotation, Mud/Sand/Rods & Export'}
                 </span>
                 <button
                   onClick={() => setMobileSheet('none')}
@@ -545,6 +663,11 @@ export default function App() {
                     onDuplicateFloor={handleDuplicateFloor}
                     isolatedRoomId={isolatedRoomId}
                     setIsolatedRoomId={setIsolatedRoomId}
+                    onUpdatePillar={handleUpdatePillar}
+                    onAddPillar={handleAddPillar}
+                    onDeletePillar={handleDeletePillar}
+                    onResetPillars={handleResetPillars}
+                    onAutoGenerateHome={handleAutoGenerateHome}
                   />
                 ) : (
                   <QuotationPanel
@@ -557,6 +680,8 @@ export default function App() {
                     boq={boq}
                     rateOverrides={rateOverrides}
                     setRateOverrides={setRateOverrides}
+                    materialRateOverrides={materialRateOverrides}
+                    setMaterialRateOverrides={setMaterialRateOverrides}
                     setCustomItems={setCustomItems}
                     taxPct={taxPct}
                     setTaxPct={setTaxPct}

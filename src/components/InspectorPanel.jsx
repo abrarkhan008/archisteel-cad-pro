@@ -48,14 +48,35 @@ export default function InspectorPanel({
   onDuplicateFloor,
   isolatedRoomId,
   setIsolatedRoomId,
+  onUpdatePillar,
+  onAddPillar,
+  onDeletePillar,
+  onResetPillars,
+  onAutoGenerateHome,
 }) {
   const [tab, setTab] = useState('spaces');
   const [newRoomType, setNewRoomType] = useState('bedroom');
   const [newRoomFloor, setNewRoomFloor] = useState(0);
+  const [autoCfg, setAutoCfg] = useState({
+    plotWidth: project.plot.width,
+    plotDepth: project.plot.depth,
+    floors: project.structure.floors,
+    hasBasement: Boolean(project.structure.hasBasement),
+    bedrooms: 3,
+    parkingCars: 2,
+    hasGarden: true,
+    hasRooftopShed: true,
+    facadeStyle: project.facade?.style || 'luxury-louvers',
+  });
 
   const selectedRoom =
     selectedItem?.kind === 'room'
       ? project.rooms.find((r) => r.id === selectedItem.id)
+      : null;
+
+  const selectedPillar =
+    selectedItem?.kind === 'pillar'
+      ? structural.pillars.find((p) => p.id === selectedItem.id)
       : null;
 
   const selectedPot =
@@ -308,6 +329,77 @@ export default function InspectorPanel({
       </div>
 
       <div className="flex-1 overflow-y-auto p-3.5 space-y-4">
+        {/* Selected Pillar Editor (visible whenever user taps a pillar in 3D or 2D!) */}
+        {selectedPillar && (
+          <div className="bg-slate-900/95 border border-rose-500/50 rounded-xl p-3 space-y-2.5 shadow-lg">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-[10px] uppercase tracking-wider text-rose-400 font-semibold">
+                  Selected Structural Pillar
+                </div>
+                <div className="text-sm font-bold text-white">
+                  Column {selectedPillar.gridLabel} ({selectedPillar.sizeInch}&quot;×{selectedPillar.sizeInch}&quot;)
+                </div>
+              </div>
+              <button
+                onClick={() => onDeletePillar(selectedPillar.id)}
+                className="p-1.5 rounded-lg bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 cursor-pointer"
+                title="Remove Pillar"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="text-[10px] text-slate-400 block">Pos X (ft)</label>
+                <input
+                  type="number"
+                  step={0.5}
+                  value={selectedPillar.x}
+                  onChange={(e) => onUpdatePillar(selectedPillar.id, { x: Number(e.target.value) || 0 })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono-cad"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-slate-400 block">Pos Z (ft)</label>
+                <input
+                  type="number"
+                  step={0.5}
+                  value={selectedPillar.z}
+                  onChange={(e) => onUpdatePillar(selectedPillar.id, { z: Number(e.target.value) || 0 })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono-cad"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-slate-400 block">Size (in)</label>
+                <select
+                  value={selectedPillar.sizeInch}
+                  onChange={(e) => onUpdatePillar(selectedPillar.id, { sizeInch: Number(e.target.value) })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs"
+                >
+                  {[9, 12, 15, 18, 24].map((sz) => (
+                    <option key={sz} value={sz}>{sz}&quot;×{sz}&quot;</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="flex gap-1.5 pt-1">
+              <button
+                onClick={onAddPillar}
+                className="flex-1 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-[11px] font-semibold cursor-pointer"
+              >
+                + Add Pillar
+              </button>
+              <button
+                onClick={onResetPillars}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] cursor-pointer"
+              >
+                Reset Grid
+              </button>
+            </div>
+          </div>
+        )}
+
         {tab === 'spaces' && (
           <>
             <div className="bg-slate-900/75 border border-slate-800 rounded-xl p-3 space-y-2">
@@ -653,6 +745,100 @@ export default function InspectorPanel({
 
         {tab === 'site' && (
           <div className="space-y-4">
+            {/* Parametric Auto-Generate Home From Site Size */}
+            <div className="bg-gradient-to-br from-amber-500/15 via-slate-900 to-slate-900 border border-amber-500/40 rounded-xl p-3.5 space-y-3">
+              <div className="text-xs font-bold text-amber-300 flex items-center justify-between">
+                <span>Auto-Generate Home From Site Size</span>
+                <span className="text-[10px] font-mono-cad bg-amber-500/20 px-1.5 py-0.5 rounded">SMART CAD</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-[10px] text-slate-300 block">Site Width (ft)</label>
+                  <input
+                    type="number"
+                    min={20}
+                    max={150}
+                    value={autoCfg.plotWidth}
+                    onChange={(e) => setAutoCfg({ ...autoCfg, plotWidth: Number(e.target.value) || 20 })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono-cad"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-300 block">Site Depth (ft)</label>
+                  <input
+                    type="number"
+                    min={25}
+                    max={200}
+                    value={autoCfg.plotDepth}
+                    onChange={(e) => setAutoCfg({ ...autoCfg, plotDepth: Number(e.target.value) || 25 })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono-cad"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-300 block">Floors</label>
+                  <select
+                    value={autoCfg.floors}
+                    onChange={(e) => setAutoCfg({ ...autoCfg, floors: Number(e.target.value) })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs"
+                  >
+                    {[1, 2, 3, 4].map((f) => (
+                      <option key={f} value={f}>{f} {f === 1 ? 'Floor' : 'Floors'}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-300 block">Bedrooms</label>
+                  <select
+                    value={autoCfg.bedrooms}
+                    onChange={(e) => setAutoCfg({ ...autoCfg, bedrooms: Number(e.target.value) })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs"
+                  >
+                    {[1, 2, 3, 4, 5].map((b) => (
+                      <option key={b} value={b}>{b} Bedrooms</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-300 block">Parking Cars</label>
+                  <select
+                    value={autoCfg.parkingCars}
+                    onChange={(e) => setAutoCfg({ ...autoCfg, parkingCars: Number(e.target.value) })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs"
+                  >
+                    {[0, 1, 2, 3].map((c) => (
+                      <option key={c} value={c}>{c === 0 ? 'No Parking' : `${c} Car Bay`}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-col justify-end gap-1 text-[11px]">
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={autoCfg.hasBasement}
+                      onChange={(e) => setAutoCfg({ ...autoCfg, hasBasement: e.target.checked })}
+                      className="accent-amber-400"
+                    />
+                    Basement
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={autoCfg.hasGarden}
+                      onChange={(e) => setAutoCfg({ ...autoCfg, hasGarden: e.target.checked })}
+                      className="accent-emerald-400"
+                    />
+                    Garden/Pots
+                  </label>
+                </div>
+              </div>
+              <button
+                onClick={() => onAutoGenerateHome?.(autoCfg)}
+                className="w-full py-2 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer transition shadow-lg shadow-amber-500/20"
+              >
+                Auto-Generate Complete Home Plan
+              </button>
+            </div>
+
             <div className="bg-slate-900/75 border border-slate-800 rounded-xl p-3.5 space-y-3">
               <div className="text-xs font-semibold text-amber-300 flex items-center gap-1.5">
                 <Ruler className="w-3.5 h-3.5" />
@@ -833,6 +1019,21 @@ export default function InspectorPanel({
 
               <div className="text-[11px] font-mono-cad text-slate-300 bg-slate-950/70 rounded-lg p-2.5 border border-slate-800">
                 Concrete: <span className="text-sky-300">{structural.totalConcreteM3.toFixed(1)} m³</span> • Steel Rods: <span className="text-amber-300">{Math.round(structural.totalRebarKg).toLocaleString()} kg</span>
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  onClick={onAddPillar}
+                  className="flex-1 py-1.5 px-2.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-semibold cursor-pointer"
+                >
+                  + Add Custom Pillar
+                </button>
+                <button
+                  onClick={onResetPillars}
+                  className="py-1.5 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs cursor-pointer"
+                >
+                  Reset Grid
+                </button>
               </div>
 
               {project.structure.floors >= 2 && onDuplicateFloor && (

@@ -167,6 +167,7 @@ export const ROOM_TYPES = [
   { id: 'parking', label: 'Parking Garage / Bay', defaultW: 18, defaultD: 18, color: '#94a3b8' },
   { id: 'staircase', label: 'Staircase Core', defaultW: 9, defaultD: 12, color: '#fb7185' },
   { id: 'balcony', label: 'Balcony / Terrace', defaultW: 14, defaultD: 6, color: '#4ade80' },
+  { id: 'pool', label: 'Infinity Pool / Water Deck', defaultW: 18, defaultD: 9, color: '#06b6d4' },
   { id: 'hall', label: 'Basement Theater / Store', defaultW: 16, defaultD: 14, color: '#f472b6' },
 ];
 

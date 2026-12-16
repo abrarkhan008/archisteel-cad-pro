@@ -164,11 +164,18 @@ export async function exportToPDF({
 
     autoTable(doc, {
       startY: y2 + 4,
-      head: [['Group', 'Material Item', 'Estimated Quantity', 'Unit']],
-      body: boq.smallMaterials.map((sm) => [sm.group, sm.name, sm.qty.toLocaleString(), sm.unit]),
+      head: [['Group', 'Material Item', 'Qty', 'Unit', 'Unit Rate', 'Est. Cost']],
+      body: boq.smallMaterials.map((sm) => [
+        sm.group,
+        sm.name,
+        sm.qty.toLocaleString(),
+        sm.unit,
+        formatMoney(sm.rateUSD || 0, cur),
+        formatMoney(sm.totalUSD || 0, cur),
+      ]),
       theme: 'grid',
       headStyles: { fillColor: [30, 41, 59], fontSize: 8 },
-      styles: { fontSize: 7.8, cellPadding: 2 },
+      styles: { fontSize: 7.5, cellPadding: 2 },
     });
 
     doc.save(`${project.projectName.replace(/\s+/g, '_')}_CAD_Quotation.pdf`);
@@ -294,8 +301,15 @@ export function exportToExcel({
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(boqRows), 'Construction BOQ');
 
   const smallMatRows = [
-    ['Group', 'Material Description', 'Qty', 'Unit'],
-    ...boq.smallMaterials.map((sm) => [sm.group, sm.name, sm.qty, sm.unit]),
+    ['Group', 'Material Description', 'Qty', 'Unit', `Exact Rate (${cur})`, `Total (${cur})`],
+    ...boq.smallMaterials.map((sm) => [
+      sm.group,
+      sm.name,
+      sm.qty,
+      sm.unit,
+      formatMoney(sm.rateUSD || 0, cur),
+      formatMoney(sm.totalUSD || 0, cur),
+    ]),
   ];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(smallMatRows), 'Small Materials Takeoff');
 
