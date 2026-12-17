@@ -275,6 +275,7 @@ export function analyzeSite(project, structural) {
 export function computeMEPAndPaint(project) {
   const { rooms, paintConfig, structure } = project;
   let totalLights = 0;
+  let totalFans = 0;
   let totalSockets = 0;
   let totalAC = 0;
   let totalTV = 0;
@@ -285,6 +286,7 @@ export function computeMEPAndPaint(project) {
   rooms.forEach((r) => {
     const el = r.electrical || {};
     totalLights += el.lights || 0;
+    totalFans += el.fans || 0;
     totalSockets += el.sockets || 0;
     totalAC += el.ac || 0;
     totalTV += el.tvPoint || 0;
@@ -332,11 +334,11 @@ export function computeMEPAndPaint(project) {
   const totalPaintLiters = paintSchedule.reduce((s, p) => s + p.liters, 0);
   const totalPaintCostUSD = paintSchedule.reduce((s, p) => s + p.costUSD, 0);
   const estimatedLoadKW = Number(
-    (totalLights * 0.03 + totalSockets * 0.25 + totalAC * 1.8 + totalTV * 0.2 + 1.5).toFixed(1)
+    (totalLights * 0.03 + totalFans * 0.075 + totalSockets * 0.25 + totalAC * 1.8 + totalTV * 0.2 + 1.5).toFixed(1)
   );
 
   // Electrician & Plumbing pipe linear footages
-  const totalElectricalPoints = totalLights + totalSockets + totalAC + totalTV;
+  const totalElectricalPoints = totalLights + totalFans + totalSockets + totalAC + totalTV;
   const electricalConduitFt = Math.round(rooms.length * 42 + totalElectricalPoints * 11);
   const wetRooms = rooms.filter((r) => r.type === 'washroom' || r.type === 'kitchen').length;
   const waterSupplyPipeFt = Math.round(
@@ -352,6 +354,7 @@ export function computeMEPAndPaint(project) {
 
   return {
     totalLights,
+    totalFans,
     totalSockets,
     totalAC,
     totalTV,
@@ -392,6 +395,30 @@ export function computeConstructionBOQ(
 
   const kitchens = rooms.filter((r) => r.type === 'kitchen').length;
   const washrooms = rooms.filter((r) => r.type === 'washroom').length;
+
+  // Carpenter Woodwork Quantities (Wardrobes / Walltroops, TV Showcases, Kitchen Cabinets, Wooden Doors, Beds)
+  let wardrobeSqFt = 0;
+  let showcaseSqFt = 0;
+  let doorCount = 0;
+  let bedCountTotal = 0;
+  rooms.forEach((rm) => {
+    const fx = rm.fixtures || {};
+    const wList = Array.isArray(fx.wardrobes)
+      ? fx.wardrobes
+      : Array.from({ length: fx.wardrobeCount ?? (rm.type === 'bedroom' ? 1 : 0) }).map(() => ({
+          widthFt: fx.wardrobeWidth || 6,
+          heightFt: 7.5,
+        }));
+    wList.forEach((w) => {
+      wardrobeSqFt += (w.widthFt || 6) * (w.heightFt || 7.5);
+    });
+    if ((fx.tvSizeInch || 0) > 0 || (fx.showcaseStyle && fx.showcaseStyle !== 'none')) {
+      showcaseSqFt += (fx.tvUnitWidth || 8) * 6.5;
+    }
+    doorCount += Array.isArray(fx.doors) ? fx.doors.length : (rm.type === 'balcony' || rm.type === 'parking' || rm.type === 'pool' || rm.type === 'shed' || rm.type === 'veranda' ? 0 : 1);
+    bedCountTotal += fx.bedCount ?? (rm.type === 'bedroom' ? 1 : 0);
+  });
+  const carpenterSqFt = Math.round(wardrobeSqFt + showcaseSqFt + kitchens * 55 + doorCount * 21);
   const shedAreaSqFt = structure.rooftopShed?.enabled
     ? structure.rooftopShed.width * structure.rooftopShed.depth
     : 0;
@@ -448,11 +475,11 @@ export function computeConstructionBOQ(
     },
     {
       id: 'boq-kitchen',
-      category: 'Interior Fit-Out',
-      item: `Modular Kitchen Cabinets, Stone Counter, Sink & Chimney (${kitchens} nos)`,
-      qty: kitchens,
-      unit: 'unit',
-      rateUSD: r('boq-kitchen', 4800),
+      category: 'Carpenter & Woodwork',
+      item: `Carpenter: Modular Kitchen (${kitchens}), Wardrobes/Walltroops (${Math.round(wardrobeSqFt)} sf), TV Showcases (${Math.round(showcaseSqFt)} sf), ${doorCount} Doors & ${bedCountTotal} Cots`,
+      qty: Math.max(40, carpenterSqFt),
+      unit: 'sq.ft',
+      rateUSD: r('boq-kitchen', 26),
     },
     {
       id: 'boq-washroom',
@@ -561,6 +588,14 @@ export function computeConstructionBOQ(
   const manholes = Math.max(2, washrooms + 1);
   const plumbingFittings = Math.max(25, Math.ceil((cpvcWaterPipes + upvcDrainPipes) * 2.4));
 
+  // Carpenter detailed materials
+  const plywood18mmSheets = Math.max(4, Math.ceil(carpenterSqFt / 24));
+  const plywood6mmSheets = Math.max(2, Math.ceil(carpenterSqFt / 42));
+  const laminateSheets = Math.max(4, Math.ceil(carpenterSqFt / 22));
+  const edgeBandMeters = Math.max(40, Math.ceil(carpenterSqFt * 1.4));
+  const softCloseHinges = Math.max(12, Math.ceil(carpenterSqFt / 4.5));
+  const drawerChannels = Math.max(4, Math.ceil(carpenterSqFt / 28));
+
   const mr = (id, def) =>
     materialRateOverrides[id] !== undefined ? Number(materialRateOverrides[id]) : def;
 
@@ -592,6 +627,12 @@ export function computeConstructionBOQ(
     { id: 'mat-pfit', name: 'CPVC/UPVC Elbows, Tees, Valves & Solvent Cement', qty: plumbingFittings, unit: 'pcs', group: 'Plumber & Gutter', rateUSD: mr('mat-pfit', 2.5) },
     { id: 'mat-ic', name: 'Inspection Chamber Manholes & Nahni Traps', qty: manholes, unit: 'nos', group: 'Plumber & Gutter', rateUSD: mr('mat-ic', 48) },
     { id: 'mat-pump', name: '1 HP Pressure Booster Pump + Float Valve', qty: hasRoofTank || hasUGTank ? 1 : 0, unit: 'set', group: 'Plumber & Gutter', rateUSD: mr('mat-pump', 210) },
+    { id: 'mat-ply18', name: '18mm BWR Waterproof Plywood (8×4 ft Sheets)', qty: plywood18mmSheets, unit: 'sheets', group: 'Carpenter Wood', rateUSD: mr('mat-ply18', 38) },
+    { id: 'mat-ply6', name: '6mm Commercial Back Plywood (8×4 ft)', qty: plywood6mmSheets, unit: 'sheets', group: 'Carpenter Wood', rateUSD: mr('mat-ply6', 18) },
+    { id: 'mat-lam', name: '1mm Luxury Laminate / Veneer Sheets (8×4 ft)', qty: laminateSheets, unit: 'sheets', group: 'Carpenter Wood', rateUSD: mr('mat-lam', 24) },
+    { id: 'mat-edge', name: 'PVC Edge Banding Tape + Wood Adhesive (Fevicol)', qty: edgeBandMeters, unit: 'mtr', group: 'Carpenter Wood', rateUSD: mr('mat-edge', 0.8) },
+    { id: 'mat-hinge', name: 'Hydraulic Soft-Close Hinges + Handles/Locks', qty: softCloseHinges, unit: 'nos', group: 'Carpenter Wood', rateUSD: mr('mat-hinge', 3.5) },
+    { id: 'mat-chan', name: 'Telescopic Drawer Channels (Pair)', qty: drawerChannels, unit: 'pairs', group: 'Carpenter Wood', rateUSD: mr('mat-chan', 9.5) },
   ].map((m) => ({ ...m, totalUSD: m.qty * m.rateUSD }));
 
   const earthAndBulk = {
@@ -603,7 +644,21 @@ export function computeConstructionBOQ(
     totalRebarKg: Math.round(structural.totalRebarKg),
   };
 
+  const attachedWeldingUSD = (project.weldingItems || []).reduce((s, w) => s + (w.totalUSD || 0), 0);
+  const attachedWeldingCount = (project.weldingItems || []).length;
+  if (attachedWeldingCount > 0) {
+    items.push({
+      id: 'boq-attached-welding',
+      category: 'Welding & Fabrication (Attached)',
+      item: `Site Welding Works (${project.weldingItems.map((w) => w.name).join(', ')})`,
+      qty: attachedWeldingCount,
+      unit: 'jobs',
+      rateUSD: Number((attachedWeldingUSD / attachedWeldingCount).toFixed(2)),
+    });
+  }
+
   const electricianCostUSD = items.find((i) => i.id === 'boq-electric')?.totalUSD || 0;
+  const carpenterCostUSD = items.find((i) => i.id === 'boq-kitchen')?.totalUSD || 0;
   const plumberCostUSD =
     (items.find((i) => i.id === 'boq-plumbing')?.totalUSD || 0) +
     (items.find((i) => i.id === 'boq-tanks')?.totalUSD || 0);
@@ -614,11 +669,13 @@ export function computeConstructionBOQ(
   const costPerSqFtUSD = totalBuiltSqFt > 0 ? grandTotalUSD / totalBuiltSqFt : 0;
 
   return {
-    items,
+    items: items.map((row) => ({ ...row, totalUSD: row.qty * row.rateUSD })),
     smallMaterials,
     earthAndBulk,
     electricianCostUSD,
     plumberCostUSD,
+    carpenterCostUSD,
+    attachedWeldingUSD,
     subtotalUSD,
     taxPct,
     taxUSD,
@@ -942,6 +999,55 @@ export function computeWeldingFabrication(welding) {
     });
     hardwareItems.push({ name: 'Anchor Bolts & Step Tread Plates', qty: steps * 2, unit: 'nos' });
     hardwareCostUSD = steps * 8;
+  } else if (welding.type === 'door-mesh') {
+    cutList.push({
+      part: 'Door Perimeter Frame',
+      profile: frameProfile.name,
+      lengthFt: Number((H * 2 + W * 2).toFixed(2)),
+      qty: 1,
+      weightPerFt: frameProfile.weightKgPerFt,
+      costPerKg: frameProfile.costPerKgUSD,
+    });
+    const bars = Math.max(3, Math.floor(W / spacingFt));
+    cutList.push({
+      part: 'Grill Security Bars & Mid Rail',
+      profile: infillProfile.name,
+      lengthFt: H,
+      qty: bars + 1,
+      weightPerFt: infillProfile.weightKgPerFt,
+      costPerKg: infillProfile.costPerKgUSD,
+    });
+    roofSheetSqFt = Number((W * H).toFixed(1));
+    hardwareItems.push(
+      { name: 'SS 304 Mosquito Mesh Roll + Beading', qty: Math.ceil(W * H), unit: 'sq.ft' },
+      { name: 'Door Hinges, Mortise Lock & Door Closer', qty: 1, unit: 'set' }
+    );
+    hardwareCostUSD = 48;
+  } else if (welding.type === 'front-facade-steel') {
+    const postCount = Math.max(2, Math.ceil(W / 8) + 1);
+    cutList.push({
+      part: 'Facade Support Columns',
+      profile: frameProfile.name,
+      lengthFt: H,
+      qty: postCount,
+      weightPerFt: frameProfile.weightKgPerFt,
+      costPerKg: frameProfile.costPerKgUSD,
+    });
+    const louvers = Math.max(4, Math.floor(W / spacingFt));
+    cutList.push({
+      part: 'Canopy Louvers & Frame Beams',
+      profile: infillProfile.name,
+      lengthFt: D,
+      qty: louvers + 2,
+      weightPerFt: infillProfile.weightKgPerFt,
+      costPerKg: infillProfile.costPerKgUSD,
+    });
+    if (welding.hasLaserPanel) roofSheetSqFt = Number((W * D).toFixed(1));
+    hardwareItems.push(
+      { name: 'Base Anchor Plates & M12 Anchor Bolts', qty: postCount * 4, unit: 'nos' },
+      { name: 'Silicone Weather Sealant & Glass Clamps', qty: 6, unit: 'sets' }
+    );
+    hardwareCostUSD = postCount * 22;
   }
 
   const enrichedCuts = cutList.map((c) => {

@@ -160,16 +160,52 @@ export const FLOOR_FINISHES = [
 ];
 
 export const ROOM_TYPES = [
-  { id: 'living', label: 'Living & TV Lounge', defaultW: 18, defaultD: 16, color: '#38bdf8' },
+  { id: 'living', label: 'Hall / Living & TV Lounge', defaultW: 18, defaultD: 16, color: '#38bdf8' },
+  { id: 'dining', label: 'Dining Hall', defaultW: 14, defaultD: 12, color: '#fb923c' },
+  { id: 'veranda', label: 'Veranda / Front Sit-Out', defaultW: 16, defaultD: 8, color: '#34d399' },
   { id: 'kitchen', label: 'Modular Kitchen', defaultW: 12, defaultD: 12, color: '#f59e0b' },
   { id: 'bedroom', label: 'Master / Bedroom', defaultW: 14, defaultD: 13, color: '#a78bfa' },
   { id: 'washroom', label: 'Washroom / Bath', defaultW: 8, defaultD: 7, color: '#2dd4bf' },
   { id: 'parking', label: 'Parking Garage / Bay', defaultW: 18, defaultD: 18, color: '#94a3b8' },
+  { id: 'shed', label: 'Ground Metal / Utility Shed', defaultW: 14, defaultD: 12, color: '#64748b' },
   { id: 'staircase', label: 'Staircase Core', defaultW: 9, defaultD: 12, color: '#fb7185' },
   { id: 'balcony', label: 'Balcony / Terrace', defaultW: 14, defaultD: 6, color: '#4ade80' },
   { id: 'pool', label: 'Infinity Pool / Water Deck', defaultW: 18, defaultD: 9, color: '#06b6d4' },
   { id: 'hall', label: 'Basement Theater / Store', defaultW: 16, defaultD: 14, color: '#f472b6' },
+  { id: 'empty', label: 'Empty Custom Room (Add Anything)', defaultW: 14, defaultD: 12, color: '#94a3b8' },
 ];
+
+export const CARPENTER_FINISHES = [
+  { id: 'walnut', name: 'Royal Dark Walnut', hex: '#4a2e1b', costPerSqFtUSD: 28 },
+  { id: 'teak', name: 'Burma Golden Teak', hex: '#8b5a2b', costPerSqFtUSD: 32 },
+  { id: 'matte-white', name: 'Acrylic Matte White', hex: '#e5e7eb', costPerSqFtUSD: 26 },
+  { id: 'charcoal-oak', name: 'Charcoal Smoked Oak', hex: '#2e3440', costPerSqFtUSD: 30 },
+];
+
+export const GRILL_PATTERNS = [
+  { id: 'vertical', name: 'Vertical Straight Bars' },
+  { id: 'horizontal', name: 'Horizontal Modern Louvers' },
+  { id: 'diamond', name: 'Crisscross Diamond Grill' },
+  { id: 'geometric', name: 'Luxury Geometric Square' },
+];
+
+export const DEFAULT_COMPOUND = {
+  enabled: true,
+  wallHeight: 5.5,
+  wallColor: '#64748b',
+  gates: [
+    {
+      id: 'gate-main',
+      label: 'Main Driveway Gate',
+      side: 'front', // 'front' | 'back' | 'left' | 'right'
+      offsetPct: 32,
+      widthFt: 14,
+      heightFt: 6,
+      style: 'sliding', // 'sliding' | 'swing' | 'collapsible'
+      color: '#1e293b',
+    },
+  ],
+};
 
 export const CONSTRUCTION_PRESETS = {
   'luxury-duplex': {
@@ -306,8 +342,21 @@ export const CONSTRUCTION_PRESETS = {
         paintId: 'alabaster-silk',
         accentPaintId: 'obsidian-slate',
         floorFinish: 'italian-marble',
-        fixtures: { tvSizeInch: 75, tvUnitWidth: 9, sofaStyle: 'L-Shape', diningSeats: 6 },
-        electrical: { lights: 8, sockets: 8, ac: 2, tvPoint: 1 },
+        fixtures: {
+          tvSizeInch: 75,
+          tvUnitWidth: 9,
+          showcaseStyle: 'modern-tv-wall',
+          sofaCount: 1,
+          sofaStyle: 'L-Shape',
+          diningSeats: 6,
+          aquarium: true,
+          doors: [{ id: 'd-liv-1', wall: 'front', widthFt: 4, offsetPct: 50, style: 'double' }],
+          windows: [
+            { id: 'w-liv-1', wall: 'front', widthFt: 5, offsetPct: 22 },
+            { id: 'w-liv-2', wall: 'right', widthFt: 5, offsetPct: 50 },
+          ],
+        },
+        electrical: { lights: 8, fans: 2, sockets: 8, ac: 2, tvPoint: 1 },
       },
       {
         id: 'r-kitchen',
@@ -1186,5 +1235,43 @@ export const WELDING_PRESETS = {
     slopeDeg: 0,
     laborRatePerKgUSD: 1.8,
     installFeeUSD: 320,
+  },
+  'door-mesh': {
+    id: 'door-mesh',
+    type: 'door-mesh',
+    name: 'Security Door Mesh & Grill Door',
+    widthFt: 3.5,
+    heightFt: 7,
+    depthFt: 0.25,
+    frameProfileId: 'shs-2x2',
+    infillProfileId: 'flat-25x5',
+    barSpacingIn: 5,
+    paintId: 'matte-obsidian',
+    accentPaintId: 'bronze-gold',
+    hasLaserPanel: true,
+    hasSidePosts: false,
+    roofSheetType: 'SS 304 Mosquito Mesh',
+    slopeDeg: 0,
+    laborRatePerKgUSD: 2.1,
+    installFeeUSD: 95,
+  },
+  'front-facade-steel': {
+    id: 'front-facade-steel',
+    type: 'front-facade-steel',
+    name: 'Front House Steel Pergola & Facade',
+    widthFt: 18,
+    heightFt: 10,
+    depthFt: 6,
+    frameProfileId: 'rhs-6x3',
+    infillProfileId: 'rhs-4x2',
+    barSpacingIn: 12,
+    paintId: 'charcoal-iron',
+    accentPaintId: 'bronze-gold',
+    hasLaserPanel: true,
+    hasSidePosts: true,
+    roofSheetType: 'Toughened Glass / WPC Louvers',
+    slopeDeg: 0,
+    laborRatePerKgUSD: 1.75,
+    installFeeUSD: 280,
   },
 };

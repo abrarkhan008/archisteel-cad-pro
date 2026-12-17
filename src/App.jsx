@@ -14,6 +14,7 @@ import {
 } from './components/Icons';
 import {
   CONSTRUCTION_PRESETS,
+  DEFAULT_COMPOUND,
   ROOM_TYPES,
   WELDING_PRESETS,
 } from './data/presets';
@@ -39,6 +40,8 @@ function mergeProjectDefaults(saved) {
     ...base,
     ...saved,
     facade: { ...base.facade, ...(saved.facade || {}) },
+    compound: { ...structuredClone(DEFAULT_COMPOUND), ...(saved.compound || {}) },
+    weldingItems: saved.weldingItems || [],
     pillarEdits: { moved: {}, deleted: [], added: [], ...(saved.pillarEdits || {}) },
     structure: {
       ...base.structure,
@@ -176,7 +179,18 @@ export default function App() {
           ? { vehicleCount: 1, vehicleType: 'SUV', pergola: false }
           : type === 'washroom'
           ? { shower: true, vanityWidth: 3.5, wc: true }
-          : { bedSize: 'Queen', wardrobeWidth: 6 },
+          : type === 'empty'
+          ? {
+              bedCount: 0,
+              tvSizeInch: 0,
+              showcaseStyle: 'none',
+              sofaCount: 0,
+              diningSeats: 0,
+              wardrobes: [],
+              doors: [{ id: `d-${Date.now()}`, wall: 'front', widthFt: 3.5, offsetPct: 24, style: 'flush' }],
+              windows: [{ id: `w-${Date.now()}`, wall: 'front', widthFt: 4.5, offsetPct: 68 }],
+            }
+          : { bedSize: 'Queen', wardrobeWidth: 6, wardrobes: [] },
       electrical: { lights: 4, sockets: 4, ac: type === 'washroom' || type === 'parking' || type === 'pool' ? 0 : 1, tvPoint: 1 },
     };
     setProject((prev) => ({ ...prev, rooms: [...prev.rooms, newRoom] }));
@@ -297,6 +311,100 @@ export default function App() {
         rooms: [...prev.rooms.filter((r) => r.floor !== toFloor), ...cloned],
       };
     });
+  };
+
+  const handleUpdateGate = (gateId, patch) => {
+    setProject((prev) => ({
+      ...prev,
+      compound: {
+        ...prev.compound,
+        gates: (prev.compound?.gates || []).map((g) => (g.id === gateId ? { ...g, ...patch } : g)),
+      },
+    }));
+  };
+
+  const handleUpdateSump = (patch) => {
+    setProject((prev) => ({
+      ...prev,
+      structure: {
+        ...prev.structure,
+        undergroundTank: { ...prev.structure.undergroundTank, ...patch },
+      },
+    }));
+  };
+
+  const handleAttachWeldingToHome = (weldObj, weldCalcObj) => {
+    const item = {
+      id: `wi-${Date.now()}`,
+      name: weldObj.name,
+      type: weldObj.type,
+      widthFt: weldObj.widthFt,
+      heightFt: weldObj.heightFt,
+      weightKg: Number(weldCalcObj.totalWeightKg.toFixed(1)),
+      totalUSD: Number(weldCalcObj.grandTotalUSD.toFixed(2)),
+    };
+    setProject((prev) => {
+      const next = { ...prev, weldingItems: [...(prev.weldingItems || []), item] };
+      // Also synchronize structural home components when user attaches Gate / Shed / Staircase / Facade
+      if (weldObj.type === 'sliding-gate' || weldObj.type === 'swing-gate' || weldObj.type === 'collapsible-gate') {
+        const gates = prev.compound?.gates || [];
+        const newGate = {
+          id: `gate-${Date.now()}`,
+          label: weldObj.name,
+          side: 'front',
+          offsetPct: 50,
+          widthFt: weldObj.widthFt,
+          heightFt: weldObj.heightFt,
+          style: weldObj.type === 'collapsible-gate' ? 'collapsible' : weldObj.type === 'swing-gate' ? 'swing' : 'sliding',
+          color: weldCalcObj.paint?.hex || '#1e293b',
+        };
+        next.compound = {
+          ...(prev.compound || { enabled: true, wallHeight: 5.5 }),
+          enabled: true,
+          gates: gates.length > 0 ? [newGate, ...gates.slice(1)] : [newGate],
+        };
+      } else if (weldObj.type === 'truss-work') {
+        next.structure = {
+          ...prev.structure,
+          rooftopShed: {
+            ...prev.structure.rooftopShed,
+            enabled: true,
+            width: weldObj.widthFt,
+            depth: weldObj.depthFt || 16,
+            height: weldObj.heightFt,
+          },
+        };
+      } else if (weldObj.type === 'steel-stair') {
+        next.rooms = [
+          ...prev.rooms,
+          {
+            id: `r-weld-stair-${Date.now()}`,
+            name: `Steel Staircase (${weldObj.widthFt}×${weldObj.depthFt}ft)`,
+            type: 'staircase',
+            floor: 0,
+            x: Math.max(2, prev.plot.setbackLeft),
+            z: Math.max(2, prev.plot.setbackBack),
+            width: Math.max(5, weldObj.widthFt + 2),
+            depth: Math.max(8, weldObj.depthFt),
+            height: weldObj.heightFt,
+            wallThickness: 0.5,
+            paintId: prev.paintConfig.primaryInteriorId,
+            accentPaintId: prev.paintConfig.accentPaintId,
+            floorFinish: 'porcelain-gray',
+            fixtures: { style: 'Straight Steel', width: weldObj.widthFt },
+            electrical: { lights: 2, fans: 0, sockets: 1, ac: 0 },
+          },
+        ];
+      }
+      return next;
+    });
+  };
+
+  const handleRemoveAttachedWelding = (id) => {
+    setProject((prev) => ({
+      ...prev,
+      weldingItems: (prev.weldingItems || []).filter((w) => w.id !== id),
+    }));
   };
 
   const handleExportPDF = async () => {
@@ -487,6 +595,8 @@ export default function App() {
               onDeletePillar={handleDeletePillar}
               onResetPillars={handleResetPillars}
               onAutoGenerateHome={handleAutoGenerateHome}
+              onAttachWeldingToHome={handleAttachWeldingToHome}
+              onRemoveAttachedWelding={handleRemoveAttachedWelding}
             />
           </aside>
         )}
@@ -559,6 +669,9 @@ export default function App() {
                   onUpdateRoom={handleUpdateRoom}
                   onUpdatePot={handleUpdatePot}
                   onUpdatePillar={handleUpdatePillar}
+                  onUpdateGate={handleUpdateGate}
+                  onUpdateSump={handleUpdateSump}
+                  onUpdateWelding={(patch) => setWelding((w) => ({ ...w, ...patch }))}
                   visibleFloor={visibleFloor}
                   setVisibleFloor={setVisibleFloor}
                   showStructure={showStructure}
@@ -668,6 +781,8 @@ export default function App() {
                     onDeletePillar={handleDeletePillar}
                     onResetPillars={handleResetPillars}
                     onAutoGenerateHome={handleAutoGenerateHome}
+                    onAttachWeldingToHome={handleAttachWeldingToHome}
+                    onRemoveAttachedWelding={handleRemoveAttachedWelding}
                   />
                 ) : (
                   <QuotationPanel

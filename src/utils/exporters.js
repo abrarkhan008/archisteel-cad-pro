@@ -1,7 +1,28 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
-import { formatArea, formatLen, formatMoney } from './calculations';
+import { formatArea, formatLen, formatMoney, getRoomPaint } from './calculations';
+
+function buildRoomInventorySummary(r) {
+  const fx = r.fixtures || {};
+  const parts = [];
+  const doorCount = fx.doors ? fx.doors.length : ['balcony', 'parking', 'pool', 'shed', 'veranda'].includes(r.type) ? 0 : 1;
+  const winCount = fx.windows ? fx.windows.length : ['balcony', 'parking', 'pool', 'shed', 'veranda'].includes(r.type) ? 0 : 1;
+  if (doorCount > 0) parts.push(`${doorCount} Door${doorCount > 1 ? 's' : ''}`);
+  if (winCount > 0) parts.push(`${winCount} Win${winCount > 1 ? 's' : ''}`);
+  const wbCount = (fx.wardrobes || []).length + (r.type === 'bedroom' ? (fx.wardrobeCount ?? 1) : 0);
+  if (wbCount > 0) parts.push(`${wbCount} Wardrobe${wbCount > 1 ? 's' : ''}`);
+  if ((fx.bedCount ?? (r.type === 'bedroom' ? 1 : 0)) > 0) parts.push(`${fx.bedCount ?? 1} ${fx.bedSize || 'King'} Bed`);
+  if ((fx.tvSizeInch || 0) > 0) parts.push(`${fx.tvSizeInch}" TV`);
+  if (fx.showcaseStyle && fx.showcaseStyle !== 'none') parts.push(`Showcase(${fx.showcaseStyle})`);
+  if ((fx.sofaCount ?? (r.type === 'living' || r.type === 'hall' ? 1 : 0)) > 0) parts.push(`${fx.sofaCount ?? 1} Sofa`);
+  if ((fx.diningSeats ?? (r.type === 'dining' ? 6 : 0)) > 0) parts.push(`${fx.diningSeats ?? 6}P Dining`);
+  if (fx.fridge) parts.push('Fridge');
+  if (fx.washingMachine) parts.push('Washer');
+  if (fx.aquarium) parts.push('Aquarium');
+  if (fx.birdCage) parts.push('Bird Cage');
+  return parts.length > 0 ? parts.join(', ') : 'Basic Empty Space';
+}
 
 async function svgToPngDataUrl(svgElement) {
   if (!svgElement) return null;
@@ -97,6 +118,7 @@ export async function exportToPDF({
         ['Ground Coverage / FAR', `${siteMetrics.groundCoveragePct.toFixed(1)}% / ${siteMetrics.achievedFAR.toFixed(2)}`, 'Roof / UG Tanks', `${project.structure.rooftopTank?.enabled ? `${project.structure.rooftopTank.capacityLiters}L` : 'No'} / ${project.structure.undergroundTank?.enabled ? `${project.structure.undergroundTank.capacityLiters}L` : 'No'}`],
         ['Electrical Load & Conduits', `${mep.estimatedLoadKW} kW • ${mep.electricalConduitFt} ft PVC (${mep.totalElectricalPoints} pts)`, 'Electrician Total', formatMoney(boq.electricianCostUSD, cur)],
         ['Water / Sewer / Gutter Pipes', `${mep.waterSupplyPipeFt}ft / ${mep.drainagePipeFt}ft / ${mep.gutterPipeFt}ft`, 'Plumber & Gutter Total', formatMoney(boq.plumberCostUSD, cur)],
+        ['Carpenter Woodwork & Doors', `${(project.rooms || []).reduce((s, r) => s + (r.fixtures?.wardrobes?.length || 0), 0)} Custom Wardrobes`, 'Carpenter Work Total', formatMoney(boq.carpenterCostUSD || 0, cur)],
       ],
       theme: 'grid',
       headStyles: { fillColor: [15, 23, 42], textColor: [245, 158, 11], fontSize: 8.5 },
@@ -178,6 +200,31 @@ export async function exportToPDF({
       styles: { fontSize: 7.5, cellPadding: 2 },
     });
 
+    doc.autoTable && null;
+    let yRooms = doc.lastAutoTable.finalY + 10;
+    if (yRooms > 205) {
+      doc.addPage();
+      yRooms = 16;
+    }
+    doc.setFontSize(12);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Complete Room-by-Room Plan Schedule (Dimensions, Paint, Carpenter & Fixtures)', 14, yRooms);
+
+    autoTable(doc, {
+      startY: yRooms + 4,
+      head: [['Floor', 'Room', 'Size (L×W×H)', 'Wall Paint', 'Doors, Wardrobes, Fixtures & MEP']],
+      body: project.rooms.map((r) => [
+        r.floor === -1 ? 'B1' : r.floor === 0 ? 'G' : `F${r.floor}`,
+        r.name,
+        `${formatLen(r.width, unit)} × ${formatLen(r.depth, unit)} × ${formatLen(r.height || 10, unit)}`,
+        getRoomPaint(r, project.paintConfig).name,
+        `${buildRoomInventorySummary(r)} • ${r.electrical?.lights || 0}L/${r.electrical?.fans || 0}F/${r.electrical?.ac || 0}AC`,
+      ]),
+      theme: 'grid',
+      headStyles: { fillColor: [15, 23, 42], textColor: [245, 158, 11], fontSize: 7.5 },
+      styles: { fontSize: 7, cellPadding: 1.8 },
+    });
+
     doc.save(`${project.projectName.replace(/\s+/g, '_')}_CAD_Quotation.pdf`);
   } else {
     doc.setTextColor(15, 23, 42);
@@ -193,7 +240,8 @@ export async function exportToPDF({
         ['Dimensions (W × H)', `${welding.widthFt} ft × ${welding.heightFt} ft`, 'Total Steel Weight', `${weldingCalc.totalWeightKg.toFixed(1)} kg`],
         ['Frame Section', weldingCalc.frameProfile.name, 'Total Steel Length', `${weldingCalc.totalSteelLengthFt.toFixed(1)} ft`],
         ['Infill Section', weldingCalc.infillProfile.name, 'Welding Electrodes', `${weldingCalc.weldingRodsKg} kg`],
-        ['Finish Coating', weldingCalc.paint.name, 'Grand Total Quote', formatMoney(weldingCalc.grandTotalUSD, cur)],
+        ['Grill Pattern & Spacing', `${(welding.grillPattern || 'vertical').toUpperCase()} @ ${welding.barSpacingIn}"`, 'Grand Total Quote', formatMoney(weldingCalc.grandTotalUSD, cur)],
+        ['Finish Coating', weldingCalc.paint.name, 'Install + Hardware', formatMoney((weldingCalc.hardwareCostUSD || 0) + (weldingCalc.installFeeUSD || 0), cur)],
       ],
       theme: 'grid',
       headStyles: { fillColor: [15, 23, 42], textColor: [56, 189, 248], fontSize: 8.5 },
@@ -208,6 +256,20 @@ export async function exportToPDF({
       doc.text('3D Welding Fabrication Model Preview', 14, y);
       y += 3;
       doc.addImage(canvas3DDataUrl, 'PNG', 14, y, 182, 85);
+      y += 90;
+    }
+
+    const weldSvgPng = await svgToPngDataUrl(blueprintSvgElement);
+    if (weldSvgPng) {
+      if (y > 190) {
+        doc.addPage();
+        y = 16;
+      }
+      doc.setFontSize(11);
+      doc.setFont('helvetica', 'bold');
+      doc.text('2D Front View Fabrication & Grill Shop Drawing', 14, y);
+      y += 3;
+      doc.addImage(weldSvgPng, 'PNG', 14, y, 182, 85);
     }
 
     doc.addPage();
@@ -286,6 +348,7 @@ export function exportToExcel({
     ['Parking Capacity (Cars)', siteMetrics.parkingCars],
     ['Washrooms Count', siteMetrics.washroomsCount],
     ['Estimated Electrical Load (kW)', mep.estimatedLoadKW],
+    ['Carpenter Woodwork Total', formatMoney(boq.carpenterCostUSD || 0, cur)],
     ['Grand Total Construction Estimate', formatMoney(boq.grandTotalUSD, cur)],
     ['Grand Total Welding Estimate', formatMoney(weldingCalc.grandTotalUSD, cur)],
   ];
@@ -314,7 +377,7 @@ export function exportToExcel({
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(smallMatRows), 'Small Materials Takeoff');
 
   const roomRows = [
-    ['Floor', 'Room Name', 'Type', 'X (ft)', 'Z (ft)', 'Width (ft)', 'Depth (ft)', 'Height (ft)', 'Area (sq.ft)', 'Lights', 'Sockets', 'AC Units'],
+    ['Floor', 'Room Name', 'Type', 'X (ft)', 'Z (ft)', 'Width (ft)', 'Depth (ft)', 'Height (ft)', 'Area (sq.ft)', 'Paint', 'Doors/Wardrobes/Fixtures', 'Lights', 'Sockets', 'AC Units'],
     ...project.rooms.map((r) => [
       r.floor === -1 ? 'Basement (-1)' : r.floor === 0 ? 'Ground' : `Floor ${r.floor}`,
       r.name,
@@ -325,6 +388,8 @@ export function exportToExcel({
       r.depth,
       r.height,
       r.width * r.depth,
+      getRoomPaint(r, project.paintConfig).name,
+      buildRoomInventorySummary(r),
       r.electrical?.lights || 0,
       r.electrical?.sockets || 0,
       r.electrical?.ac || 0,

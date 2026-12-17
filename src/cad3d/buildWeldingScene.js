@@ -216,14 +216,36 @@ export function buildWeldingScene(welding) {
     }
 
     const vCount = Math.max(2, Math.floor(W / spacingFt));
-    for (let i = 1; i < vCount; i++) {
-      const bx = -W / 2 + (W * i) / vCount;
-      addPart(root, iT, H - fT, iT, bx, H / 2 + 0.5, isWindow ? 0.08 : 0, steelMat);
-    }
-    const hCount = Math.max(1, Math.floor(H / 1.5));
-    for (let j = 1; j <= hCount; j++) {
-      const by = 0.5 + (H * j) / (hCount + 1);
-      addPart(root, W - fT, iT * 0.8, iT * 1.2, 0, by, isWindow ? 0.08 : 0, accentMat);
+    const pat = welding.grillPattern || 'vertical';
+    if (pat === 'horizontal') {
+      const hRows = Math.max(3, Math.floor(H / spacingFt));
+      for (let r = 1; r < hRows; r++) {
+        addPart(root, W - fT, iT, iT, 0, 0.5 + (H * r) / hRows, isWindow ? 0.08 : 0, steelMat);
+      }
+    } else if (pat === 'diamond') {
+      for (let i = 0; i < vCount; i++) {
+        const bx = -W / 2 + (W * (i + 0.5)) / vCount;
+        const diagLen = Math.hypot(W / vCount, H - fT);
+        const ang = Math.atan2(H - fT, W / vCount);
+        const d1 = new THREE.Mesh(new THREE.BoxGeometry(diagLen, iT * 0.7, iT * 0.7), steelMat);
+        d1.position.set(bx, H / 2 + 0.5, isWindow ? 0.08 : 0);
+        d1.rotation.z = ang;
+        root.add(d1);
+        const d2 = new THREE.Mesh(new THREE.BoxGeometry(diagLen, iT * 0.7, iT * 0.7), accentMat);
+        d2.position.set(bx, H / 2 + 0.5, isWindow ? 0.08 : 0);
+        d2.rotation.z = -ang;
+        root.add(d2);
+      }
+    } else {
+      for (let i = 1; i < vCount; i++) {
+        const bx = -W / 2 + (W * i) / vCount;
+        addPart(root, iT, H - fT, iT, bx, H / 2 + 0.5, isWindow ? 0.08 : 0, steelMat);
+      }
+      const hCount = pat === 'geometric' ? Math.max(2, Math.floor(H / spacingFt)) : Math.max(1, Math.floor(H / 1.5));
+      for (let j = 1; j <= hCount; j++) {
+        const by = 0.5 + (H * j) / (hCount + 1);
+        addPart(root, W - fT, iT * 0.8, iT * 1.2, 0, by, isWindow ? 0.08 : 0, accentMat);
+      }
     }
   } else if (welding.type === 'ss-railing' || welding.type === 'ms-railing') {
     const isSS = welding.type === 'ss-railing';
@@ -324,10 +346,40 @@ export function buildWeldingScene(welding) {
       const tz = -D / 2 + (s + 0.5) * stepD;
       addPart(root, W - fT * 0.5, 0.16, stepD * 0.92, 0, ty, tz, accentMat);
     }
+  } else if (welding.type === 'door-mesh') {
+    // Outer Heavy Frame + Mid Lock Rail + SS Mosquito Mesh + Security Grill Bars
+    addPart(root, W, fT, fD, 0, H + 0.2, 0, steelMat);
+    addPart(root, W, fT, fD, 0, 0.2, 0, steelMat);
+    addPart(root, fT, H, fD, -W / 2 + fT / 2, H / 2 + 0.2, 0, steelMat);
+    addPart(root, fT, H, fD, W / 2 - fT / 2, H / 2 + 0.2, 0, steelMat);
+    addPart(root, W - fT, fT * 0.9, fD, 0, H * 0.45, 0, accentMat);
+    addPart(root, W - fT * 2, H - fT * 2, 0.04, 0, H / 2 + 0.2, -0.04, glassMat);
+    const bars = Math.max(3, Math.floor(W / spacingFt));
+    for (let b = 1; b < bars; b++) {
+      addPart(root, iT, H - fT * 2, iT, -W / 2 + (b * W) / bars, H / 2 + 0.2, 0.06, steelMat);
+    }
+    addPart(root, 0.14, 0.9, 0.28, W / 2 - 0.35, H * 0.48, 0.15, accentMat);
+  } else if (welding.type === 'front-facade-steel') {
+    // Front House Architectural Steel Frame + Louver Canopy Pergola
+    const postCount = Math.max(2, Math.ceil(W / 8) + 1);
+    for (let i = 0; i < postCount; i++) {
+      const px = -W / 2 + (W * i) / (postCount - 1);
+      addPart(root, fT * 1.2, H, fD * 1.2, px, H / 2, -D / 2, steelMat);
+    }
+    addPart(root, W + 0.5, fD * 1.3, fT * 1.2, 0, H, -D / 2, steelMat);
+    addPart(root, W + 0.5, fD * 1.3, fT * 1.2, 0, H, D / 2, steelMat);
+    const louverCount = Math.max(4, Math.floor(W / spacingFt));
+    for (let l = 0; l <= louverCount; l++) {
+      const lx = -W / 2 + (l * W) / louverCount;
+      addPart(root, iT, fD * 0.9, D, lx, H, 0, accentMat);
+    }
+    if (welding.hasLaserPanel) {
+      addPart(root, W, 0.12, D, 0, H + fD * 0.65, 0, glassMat);
+    }
   }
 
   const wLabel = makeDimLabel(`WIDTH: ${W} ft`);
-  wLabel.position.set(0, 0.8, welding.type === 'truss-work' || welding.type === 'steel-stair' ? D / 2 + 2.5 : 2.5);
+  wLabel.position.set(0, 0.8, welding.type === 'truss-work' || welding.type === 'steel-stair' || welding.type === 'front-facade-steel' ? D / 2 + 2.5 : 2.5);
   root.add(wLabel);
 
   const hLabel = makeDimLabel(`HEIGHT: ${H} ft`);

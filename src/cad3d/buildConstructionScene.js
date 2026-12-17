@@ -302,12 +302,104 @@ function buildPotPlant(parent, pot, floorHeight) {
   parent.add(group);
 }
 
+function buildAquarium(parent, x, y, z, isNight, ud) {
+  const standMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.45 });
+  const waterMat = new THREE.MeshStandardMaterial({
+    color: '#06b6d4',
+    emissive: '#0891b2',
+    emissiveIntensity: isNight ? 1.15 : 0.65,
+    transparent: true,
+    opacity: 0.72,
+    roughness: 0.1,
+  });
+  const glassTrim = new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.6, roughness: 0.2 });
+  const fishColors = ['#f97316', '#facc15', '#ef4444'];
+
+  // Stand + Tank + Hood
+  addBox(parent, 4.2, 2.4, 1.5, x, y + 1.2, z, standMat, { userData: ud });
+  addBox(parent, 4.0, 2.1, 1.35, x, y + 3.45, z, waterMat, { userData: ud });
+  addBox(parent, 4.1, 0.22, 1.45, x, y + 4.6, z, standMat, { userData: ud });
+  addBox(parent, 4.1, 0.12, 1.45, x, y + 2.42, z, glassTrim, { userData: ud });
+  fishColors.forEach((fc, i) => {
+    const fMat = new THREE.MeshStandardMaterial({ color: fc, emissive: fc, emissiveIntensity: 0.35 });
+    addBox(parent, 0.28, 0.16, 0.1, x - 0.9 + i * 0.9, y + 3.2 + (i % 2) * 0.45, z, fMat, { castShadow: false });
+  });
+}
+
+function buildBirdCage(parent, x, y, z, ud) {
+  const brassMat = new THREE.MeshStandardMaterial({ color: '#d97706', metalness: 0.78, roughness: 0.28 });
+  const trayMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.5 });
+  const birdMat1 = new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: 0.4 });
+  const birdMat2 = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.4 });
+
+  // Pedestal Stand
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 2.2, 10), trayMat);
+  pole.position.set(x, y + 1.1, z);
+  parent.add(pole);
+  addBox(parent, 1.4, 0.12, 1.4, x, y + 0.06, z, trayMat, { userData: ud });
+  // Base tray
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 0.95, 0.25, 16), trayMat);
+  base.position.set(x, y + 2.2, z);
+  parent.add(base);
+  // Vertical Cage Wires
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.4, 6), brassMat);
+    wire.position.set(x + Math.cos(a) * 0.92, y + 3.45, z + Math.sin(a) * 0.92);
+    parent.add(wire);
+  }
+  // Dome Roof
+  const dome = new THREE.Mesh(new THREE.ConeGeometry(1.05, 0.85, 16), brassMat);
+  dome.position.set(x, y + 5.05, z);
+  parent.add(dome);
+  // Perch + 2 Miniature Birds
+  addBox(parent, 1.3, 0.06, 0.06, x, y + 3.3, z, trayMat, { castShadow: false });
+  addBox(parent, 0.24, 0.22, 0.35, x - 0.25, y + 3.45, z, birdMat1, { castShadow: false });
+  addBox(parent, 0.24, 0.22, 0.35, x + 0.25, y + 3.45, z, birdMat2, { castShadow: false });
+}
+
+function buildCeilingFan(parent, x, ceilY, z) {
+  const hubMat = new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.7, roughness: 0.25 });
+  const bladeMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.45, roughness: 0.35 });
+  // Downrod + Motor Hub
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.0, 8), hubMat);
+  rod.position.set(x, ceilY - 0.5, z);
+  parent.add(rod);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.22, 16), hubMat);
+  hub.position.set(x, ceilY - 1.05, z);
+  parent.add(hub);
+  // 4 Blades
+  for (let b = 0; b < 4; b++) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.05, 0.36), bladeMat);
+    const angle = (b * Math.PI) / 2 + 0.35;
+    blade.position.set(x + Math.cos(angle) * 1.1, ceilY - 1.05, z + Math.sin(angle) * 1.1);
+    blade.rotation.y = -angle;
+    parent.add(blade);
+  }
+}
+
+function buildDiningSet(parent, x, fY, z, seats, woodMat, marbleMat, fabricMat, ud) {
+  const len = seats >= 8 ? 7.2 : seats >= 6 ? 5.6 : 4.2;
+  const wid = 3.2;
+  addBox(parent, len, 0.18, wid, x, fY + 2.45, z, marbleMat, { userData: ud });
+  addBox(parent, len * 0.65, 2.35, 0.4, x, fY + 1.18, z, woodMat, { userData: ud });
+  const sideChairs = Math.max(1, Math.floor((seats - 2) / 2));
+  for (let i = 0; i < sideChairs; i++) {
+    const cx = x - len / 2 + ((i + 0.5) * len) / sideChairs;
+    addBox(parent, 1.2, 1.35, 1.2, cx, fY + 0.68, z - wid / 2 - 0.7, fabricMat, { userData: ud });
+    addBox(parent, 1.2, 1.35, 1.2, cx, fY + 0.68, z + wid / 2 + 0.7, fabricMat, { userData: ud });
+  }
+  addBox(parent, 1.2, 1.35, 1.2, x - len / 2 - 0.75, fY + 0.68, z, fabricMat, { userData: ud });
+  addBox(parent, 1.2, 1.35, 1.2, x + len / 2 + 0.75, fY + 0.68, z, fabricMat, { userData: ud });
+}
+
 function buildRoomInteriors(parent, room, floorY, options) {
   const { showElectrical, isNight, accentHex } = options;
   const cx = room.x + room.width / 2;
   const cz = room.z + room.depth / 2;
   const fY = floorY + 0.35;
   const ud = { kind: 'room', id: room.id };
+  const fx = room.fixtures || {};
 
   const woodMat = new THREE.MeshStandardMaterial({ color: '#785130', roughness: 0.55 });
   const darkWoodMat = new THREE.MeshStandardMaterial({ color: '#2e241f', roughness: 0.45 });
@@ -316,6 +408,13 @@ function buildRoomInteriors(parent, room, floorY, options) {
   const marbleMat = new THREE.MeshStandardMaterial({ color: '#f1efe9', roughness: 0.25, metalness: 0.08 });
   const chromeMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.88, roughness: 0.18 });
   const whiteCeram = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.22 });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: '#bae6fd',
+    transparent: true,
+    opacity: 0.42,
+    metalness: 0.2,
+    roughness: 0.1,
+  });
   const tvScreenMat = new THREE.MeshStandardMaterial({
     color: '#0f172a',
     emissive: isNight ? '#38bdf8' : '#1e293b',
@@ -325,25 +424,60 @@ function buildRoomInteriors(parent, room, floorY, options) {
   });
 
   if (room.type === 'living' || room.type === 'hall') {
-    const tvInch = room.fixtures?.tvSizeInch || 75;
-    const tvWidthFt = Math.min(room.width - 2, (tvInch * 0.87) / 12);
-    const tvHeightFt = (tvWidthFt * 9) / 16;
-    const consoleW = Math.min(room.width - 1.5, room.fixtures?.tvUnitWidth || 8);
+    const tvInch = fx.tvSizeInch ?? 75;
+    const showcaseStyle = fx.showcaseStyle || 'modern-tv-wall';
+    if (tvInch > 0 && showcaseStyle !== 'none') {
+      const tvWidthFt = Math.min(room.width - 2, (tvInch * 0.87) / 12);
+      const tvHeightFt = (tvWidthFt * 9) / 16;
+      const consoleW = Math.min(room.width - 1.5, fx.tvUnitWidth || 8);
 
-    addBox(parent, consoleW, 1.6, 1.5, cx, fY + 0.8, room.z + 1.3, darkWoodMat, { userData: ud });
-    addBox(parent, tvWidthFt + 0.2, tvHeightFt + 0.2, 0.2, cx, fY + 4.0, room.z + 0.75, darkWoodMat, { userData: ud });
-    addBox(parent, tvWidthFt, tvHeightFt, 0.24, cx, fY + 4.0, room.z + 0.78, tvScreenMat, { userData: ud });
-    addBox(parent, Math.min(room.width * 0.65, 10), 0.06, Math.min(room.depth * 0.48, 8), cx, fY + 0.03, cz + 1, accentFabric, { userData: ud });
-
-    const sofaW = Math.min(room.width - 3, 9.5);
-    addBox(parent, sofaW, 1.4, 3.0, cx, fY + 0.7, cz + 3.2, fabricMat, { userData: ud });
-    addBox(parent, sofaW, 1.5, 0.7, cx, fY + 1.75, cz + 4.35, fabricMat, { userData: ud });
-    if (room.fixtures?.sofaStyle === 'L-Shape') {
-      addBox(parent, 2.8, 1.4, 4.2, cx - sofaW / 2 + 1.4, fY + 0.7, cz + 0.8, fabricMat, { userData: ud });
+      // Base Console
+      addBox(parent, consoleW, 1.6, 1.5, cx, fY + 0.8, room.z + 1.3, darkWoodMat, { userData: ud });
+      if (showcaseStyle === 'modern-tv-wall') {
+        // Vertical luxury wood panel + LED trim behind TV
+        addBox(parent, consoleW + 1.2, 7.5, 0.25, cx, fY + 4.1, room.z + 0.68, woodMat, { userData: ud });
+      } else if (showcaseStyle === 'wood-crockery') {
+        // Tall flanking wood display shelves
+        addBox(parent, 1.8, 7.2, 1.3, cx - consoleW / 2 - 0.9, fY + 3.6, room.z + 1.2, woodMat, { userData: ud });
+        addBox(parent, 1.8, 7.2, 1.3, cx + consoleW / 2 + 0.9, fY + 3.6, room.z + 1.2, woodMat, { userData: ud });
+      } else if (showcaseStyle === 'glass-display') {
+        addBox(parent, 2.0, 7.2, 1.3, cx - consoleW / 2 - 1.0, fY + 3.6, room.z + 1.2, glassMat, { userData: ud });
+        addBox(parent, 2.0, 7.2, 1.3, cx + consoleW / 2 + 1.0, fY + 3.6, room.z + 1.2, glassMat, { userData: ud });
+      }
+      addBox(parent, tvWidthFt + 0.2, tvHeightFt + 0.2, 0.2, cx, fY + 4.2, room.z + 0.85, darkWoodMat, { userData: ud });
+      addBox(parent, tvWidthFt, tvHeightFt, 0.24, cx, fY + 4.2, room.z + 0.88, tvScreenMat, { userData: ud });
     }
-    addBox(parent, 4.2, 1.1, 2.4, cx, fY + 0.55, cz + 0.3, marbleMat, { userData: ud });
+
+    const sofaCount = fx.sofaCount ?? 1;
+    if (sofaCount > 0) {
+      addBox(parent, Math.min(room.width * 0.65, 10), 0.06, Math.min(room.depth * 0.45, 8), cx, fY + 0.03, cz + 0.8, accentFabric, { userData: ud });
+      const sofaW = Math.min(room.width - 3, 9.2);
+      addBox(parent, sofaW, 1.4, 3.0, cx, fY + 0.7, cz + 2.8, fabricMat, { userData: ud });
+      addBox(parent, sofaW, 1.5, 0.7, cx, fY + 1.75, cz + 3.95, fabricMat, { userData: ud });
+      if (fx.sofaStyle === 'L-Shape' || sofaCount >= 2) {
+        addBox(parent, 2.8, 1.4, 4.4, cx - sofaW / 2 + 1.4, fY + 0.7, cz + 0.5, fabricMat, { userData: ud });
+      }
+      if (fx.sofaStyle === '3+2+1' || sofaCount >= 3) {
+        addBox(parent, 2.8, 1.4, 3.0, cx + sofaW / 2 - 1.4, fY + 0.7, cz + 0.2, fabricMat, { userData: ud });
+      }
+      addBox(parent, 4.0, 1.1, 2.2, cx, fY + 0.55, cz + 0.2, marbleMat, { userData: ud });
+    }
+
+    if ((fx.diningSeats || 0) >= 4 && room.depth >= 16) {
+      buildDiningSet(parent, cx, fY, room.z + room.depth - 3.6, fx.diningSeats, woodMat, marbleMat, fabricMat, ud);
+    }
+  } else if (room.type === 'dining') {
+    const seats = fx.diningSeats || 6;
+    buildDiningSet(parent, cx, fY, cz, seats, woodMat, marbleMat, fabricMat, ud);
+    if (fx.showcaseStyle && fx.showcaseStyle !== 'none') {
+      addBox(parent, Math.min(room.width - 3, 7), 6.8, 1.3, cx, fY + 3.4, room.z + 1.2, fx.showcaseStyle === 'glass-display' ? glassMat : woodMat, { userData: ud });
+    }
+  } else if (room.type === 'veranda') {
+    // Patio Swing / Lounge Chairs + Center Table
+    addBox(parent, 4.8, 1.3, 2.6, cx - 2.4, fY + 0.65, cz, woodMat, { userData: ud });
+    addBox(parent, 2.6, 1.0, 2.6, cx + 2.8, fY + 0.5, cz, marbleMat, { userData: ud });
   } else if (room.type === 'kitchen') {
-    const cDepth = room.fixtures?.counterDepth || 2.2;
+    const cDepth = fx.counterDepth || 2.2;
     const cw = Math.max(4, room.width - 1.6);
     const cd = Math.max(4, room.depth - 1.6);
     addBox(parent, cw, 2.8, cDepth, cx, fY + 1.4, room.z + cDepth / 2 + 0.6, darkWoodMat, { userData: ud });
@@ -353,43 +487,42 @@ function buildRoomInteriors(parent, room, floorY, options) {
     addBox(parent, cw * 0.75, 2.2, 1.3, cx - cw * 0.1, fY + 6.5, room.z + 1.1, woodMat, { userData: ud });
     addBox(parent, 2.5, 0.12, 1.8, cx, fY + 3.0, room.z + cDepth / 2 + 0.6, chromeMat, { userData: ud });
     addBox(parent, 2.6, 1.2, 1.6, cx, fY + 6.2, room.z + 1.3, chromeMat, { userData: ud });
-    if (room.fixtures?.fridge !== false) {
-      addBox(parent, 2.8, 6.0, 2.5, room.x + 2.1, fY + 3.0, room.z + 1.9, chromeMat, { userData: ud });
-    }
-    if (room.fixtures?.island && room.width >= 11 && room.depth >= 11) {
+    if (fx.island && room.width >= 11 && room.depth >= 11) {
       addBox(parent, 5.2, 2.85, 2.6, cx - 0.6, fY + 1.42, cz + 1.6, darkWoodMat, { userData: ud });
       addBox(parent, 5.5, 0.2, 2.9, cx - 0.6, fY + 2.95, cz + 1.6, marbleMat, { userData: ud });
     }
   } else if (room.type === 'washroom') {
-    const vW = Math.min(room.width - 2, room.fixtures?.vanityWidth || 3.5);
+    const vW = Math.min(room.width - 2, fx.vanityWidth || 3.5);
     addBox(parent, vW, 2.5, 1.6, room.x + vW / 2 + 0.9, fY + 1.25, room.z + 1.3, woodMat, { userData: ud });
     addBox(parent, vW, 0.18, 1.65, room.x + vW / 2 + 0.9, fY + 2.55, room.z + 1.3, whiteCeram, { userData: ud });
     addBox(parent, vW * 0.85, 2.6, 0.1, room.x + vW / 2 + 0.9, fY + 4.4, room.z + 0.65, chromeMat, { userData: ud });
     addBox(parent, 1.4, 1.5, 2.0, room.x + room.width - 1.7, fY + 0.75, room.z + 1.6, whiteCeram, { userData: ud });
-    const glassMat = new THREE.MeshStandardMaterial({
-      color: '#bae6fd',
-      transparent: true,
-      opacity: 0.38,
-      metalness: 0.2,
-      roughness: 0.1,
-    });
-    if (room.fixtures?.shower !== false) {
+    if (fx.shower !== false) {
       addBox(parent, 0.1, 6.8, Math.min(3.8, room.depth * 0.55), room.x + room.width - 3.6, fY + 3.4, room.z + room.depth - 2.3, glassMat, { userData: ud });
     }
   } else if (room.type === 'bedroom') {
-    const isKing = room.fixtures?.bedSize !== 'Queen';
-    const bedW = isKing ? 6.2 : 5.2;
+    const bedCount = fx.bedCount ?? 1;
+    const isKing = fx.bedSize === 'King';
+    const isSingle = fx.bedSize === 'Single';
+    const bedW = isSingle ? 3.5 : isKing ? 6.2 : 5.2;
     const bedL = 6.8;
-    addBox(parent, bedW, 1.1, bedL, cx, fY + 0.55, room.z + bedL / 2 + 0.8, woodMat, { userData: ud });
-    addBox(parent, bedW - 0.3, 0.7, bedL - 0.3, cx, fY + 1.4, room.z + bedL / 2 + 0.8, whiteCeram, { userData: ud });
-    addBox(parent, bedW + 0.4, 3.6, 0.4, cx, fY + 1.8, room.z + 0.85, accentFabric, { userData: ud });
-    addBox(parent, 2.1, 0.35, 1.3, cx - bedW * 0.24, fY + 1.9, room.z + 1.9, fabricMat, { userData: ud });
-    addBox(parent, 2.1, 0.35, 1.3, cx + bedW * 0.24, fY + 1.9, room.z + 1.9, fabricMat, { userData: ud });
-    const wW = Math.min(room.depth - 3, room.fixtures?.wardrobeWidth || 6);
-    addBox(parent, 2.0, 7.2, wW, room.x + 1.5, fY + 3.6, cz, darkWoodMat, { userData: ud });
+    for (let b = 0; b < Math.min(2, bedCount); b++) {
+      const bx = bedCount === 2 ? room.x + ((b + 1) / 3) * room.width : cx;
+      addBox(parent, bedW, 1.1, bedL, bx, fY + 0.55, room.z + bedL / 2 + 0.8, woodMat, { userData: ud });
+      addBox(parent, bedW - 0.3, 0.7, bedL - 0.3, bx, fY + 1.4, room.z + bedL / 2 + 0.8, whiteCeram, { userData: ud });
+      addBox(parent, bedW + 0.4, 3.6, 0.4, bx, fY + 1.8, room.z + 0.85, accentFabric, { userData: ud });
+      addBox(parent, bedW * 0.38, 0.35, 1.3, bx - bedW * 0.22, fY + 1.9, room.z + 1.9, fabricMat, { userData: ud });
+      if (!isSingle) {
+        addBox(parent, bedW * 0.38, 0.35, 1.3, bx + bedW * 0.22, fY + 1.9, room.z + 1.9, fabricMat, { userData: ud });
+      }
+    }
+    if ((fx.tvSizeInch || 0) > 0) {
+      const tvw = Math.min(5.5, (fx.tvSizeInch * 0.87) / 12);
+      addBox(parent, tvw, (tvw * 9) / 16, 0.2, cx, fY + 4.4, room.z + room.depth - 0.7, tvScreenMat, { userData: ud });
+    }
   } else if (room.type === 'parking') {
-    const cars = Math.min(3, room.fixtures?.vehicleCount || 1);
-    const isSUV = room.fixtures?.vehicleType !== 'Sedan';
+    const cars = Math.min(3, fx.vehicleCount || 1);
+    const isSUV = fx.vehicleType !== 'Sedan';
     for (let i = 0; i < cars; i++) {
       const spacing = room.width / (cars + 1);
       const carX = room.x + spacing * (i + 1);
@@ -399,7 +532,7 @@ function buildRoomInteriors(parent, room, floorY, options) {
   } else if (room.type === 'staircase') {
     const steps = 12;
     const stepH = room.height / steps;
-    const halfW = Math.min(room.width * 0.42, room.fixtures?.width || 4);
+    const halfW = Math.min(room.width * 0.42, fx.width || 4);
     for (let s = 0; s < steps; s++) {
       const ty = (s + 0.5) * stepH;
       const isSecondFlight = s >= steps / 2;
@@ -420,7 +553,6 @@ function buildRoomInteriors(parent, room, floorY, options) {
       opacity: 0.84,
     });
     const copingMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.35 });
-    // Pool Coping Rim & Water Surface
     addBox(parent, room.width, 0.45, 0.6, cx, fY + 0.22, room.z + 0.3, copingMat, { userData: ud });
     addBox(parent, room.width, 0.45, 0.6, cx, fY + 0.22, room.z + room.depth - 0.3, copingMat, { userData: ud });
     addBox(parent, 0.6, 0.45, room.depth, room.x + 0.3, fY + 0.22, cz, copingMat, { userData: ud });
@@ -428,33 +560,141 @@ function buildRoomInteriors(parent, room, floorY, options) {
     addBox(parent, room.width - 1.0, 0.3, room.depth - 1.0, cx, fY + 0.28, cz, poolWater, { castShadow: false, userData: ud });
   }
 
-  if (showElectrical) {
+  // Universal Carpenter Wardrobes (Walltroops), Beds, TV Showcase, Sofas & Dining in ANY room (including Empty Room)
+  const carpFinishColors = {
+    walnut: '#4a2e1b',
+    teak: '#8b5a2b',
+    'matte-white': '#e5e7eb',
+    'charcoal-oak': '#2e3440',
+  };
+  const renderWardrobeBox = (wItem) => {
+    const wWidth = Math.min(room.width - 2, Math.max(3, wItem.widthFt || 6));
+    const wHeight = Math.min(room.height - 0.8, wItem.heightFt || 7.5);
+    const wDepth = 2.0;
+    const pct = (wItem.offsetPct ?? 50) / 100;
+    const wMat = new THREE.MeshStandardMaterial({
+      color: carpFinishColors[wItem.finishId] || '#2e241f',
+      roughness: 0.42,
+    });
+    const trimMat = new THREE.MeshStandardMaterial({ color: '#d4af37', metalness: 0.7, roughness: 0.25 });
+    const wall = wItem.wall || 'left';
+    if (wall === 'left' || wall === 'right') {
+      const wx = wall === 'left' ? room.x + 1.45 : room.x + room.width - 1.45;
+      const wz = room.z + Math.max(wWidth / 2 + 0.6, Math.min(room.depth - wWidth / 2 - 0.6, pct * room.depth));
+      addBox(parent, wDepth, wHeight, wWidth, wx, fY + wHeight / 2, wz, wMat, { userData: ud });
+      // Vertical shutter groove / mirror handle
+      addBox(parent, 0.08, wHeight * 0.75, 0.1, wall === 'left' ? wx + wDepth / 2 + 0.02 : wx - wDepth / 2 - 0.02, fY + wHeight / 2, wz, trimMat, { castShadow: false });
+    } else {
+      const wz = wall === 'back' ? room.z + 1.45 : room.z + room.depth - 1.45;
+      const wx = room.x + Math.max(wWidth / 2 + 0.6, Math.min(room.width - wWidth / 2 - 0.6, pct * room.width));
+      addBox(parent, wWidth, wHeight, wDepth, wx, fY + wHeight / 2, wz, wMat, { userData: ud });
+      addBox(parent, 0.1, wHeight * 0.75, 0.08, wx, fY + wHeight / 2, wall === 'back' ? wz + wDepth / 2 + 0.02 : wz - wDepth / 2 - 0.02, trimMat, { castShadow: false });
+    }
+  };
+
+  if (Array.isArray(fx.wardrobes) && fx.wardrobes.length > 0) {
+    fx.wardrobes.forEach(renderWardrobeBox);
+  } else if (room.type === 'bedroom') {
+    const wc = fx.wardrobeCount ?? 1;
+    const ww = Math.min(room.depth - 3, fx.wardrobeWidth || 6);
+    if (wc >= 1) renderWardrobeBox({ wall: 'left', widthFt: ww, heightFt: 7.2, offsetPct: 50, finishId: fx.carpenterFinish || 'walnut' });
+    if (wc >= 2) renderWardrobeBox({ wall: 'right', widthFt: ww, heightFt: 7.2, offsetPct: 50, finishId: fx.carpenterFinish || 'walnut' });
+  }
+
+  // Empty room custom additions (Sofas, Beds, Dining, TV Showcase)
+  if (room.type === 'empty') {
+    if ((fx.tvSizeInch || 0) > 0 || (fx.showcaseStyle && fx.showcaseStyle !== 'none')) {
+      const tvInch = fx.tvSizeInch || 65;
+      const tvWidthFt = Math.min(room.width - 2, (tvInch * 0.87) / 12);
+      const tvHeightFt = (tvWidthFt * 9) / 16;
+      const consoleW = Math.min(room.width - 1.5, fx.tvUnitWidth || 7);
+      addBox(parent, consoleW, 1.6, 1.5, cx, fY + 0.8, room.z + 1.3, darkWoodMat, { userData: ud });
+      addBox(parent, consoleW + 1.0, 7.0, 0.24, cx, fY + 3.9, room.z + 0.68, woodMat, { userData: ud });
+      if (tvInch > 0) addBox(parent, tvWidthFt, tvHeightFt, 0.24, cx, fY + 4.1, room.z + 0.86, tvScreenMat, { userData: ud });
+    }
+    if ((fx.bedCount || 0) > 0) {
+      const bedW = fx.bedSize === 'Single' ? 3.5 : fx.bedSize === 'Queen' ? 5.2 : 6.2;
+      addBox(parent, bedW, 1.1, 6.8, cx, fY + 0.55, cz, woodMat, { userData: ud });
+      addBox(parent, bedW - 0.3, 0.7, 6.5, cx, fY + 1.4, cz, whiteCeram, { userData: ud });
+    }
+    if ((fx.sofaCount || 0) > 0) {
+      const sofaW = Math.min(room.width - 3, 8.5);
+      addBox(parent, sofaW, 1.4, 2.8, cx, fY + 0.7, cz + 2.4, fabricMat, { userData: ud });
+      addBox(parent, 3.8, 1.0, 2.0, cx, fY + 0.5, cz - 0.2, marbleMat, { userData: ud });
+    }
+    if ((fx.diningSeats || 0) >= 4) {
+      buildDiningSet(parent, cx, fY, cz, fx.diningSeats, woodMat, marbleMat, fabricMat, ud);
+    }
+  }
+
+  // Universal Room Appliances & Special Additions (Fridge, Washing Machine, Aquarium, Bird Cage)
+  if (fx.fridge) {
+    const isDouble = fx.fridgeStyle !== 'single';
+    const frX = room.x + 2.0;
+    const frZ = room.z + 1.8;
+    addBox(parent, isDouble ? 3.0 : 2.1, 6.2, 2.4, frX, fY + 3.1, frZ, chromeMat, { userData: ud });
+    addBox(parent, 0.06, 5.8, 0.12, frX, fY + 3.1, frZ + 1.22, darkWoodMat, { castShadow: false });
+  }
+  if (fx.washingMachine) {
+    const wmX = room.x + room.width - 2.0;
+    const wmZ = room.z + 2.0;
+    addBox(parent, 2.1, 2.8, 2.1, wmX, fY + 1.4, wmZ, whiteCeram, { userData: ud });
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.12, 16), glassMat);
+    drum.rotation.x = Math.PI / 2;
+    drum.position.set(wmX, fY + 1.4, wmZ + 1.08);
+    parent.add(drum);
+  }
+  if (fx.aquarium) {
+    buildAquarium(parent, room.x + room.width - 2.8, fY, room.z + 1.5, isNight, ud);
+  }
+  if (fx.birdCage) {
+    buildBirdCage(parent, room.x + 2.0, fY, room.z + room.depth - 2.0, ud);
+  }
+
+  // Ceiling Fans (0..3)
+  const ceilY = floorY + room.height - 0.35;
+  const fans = Math.min(3, room.electrical?.fans || 0);
+  for (let f = 0; f < fans; f++) {
+    const fxPos = room.x + ((f + 1) / (fans + 1)) * room.width;
+    buildCeilingFan(parent, fxPos, ceilY, cz);
+  }
+
+  // Lights & Electrical Conduits (render lights whenever showElectrical OR isNight)
+  if (showElectrical || isNight) {
     const ledMat = new THREE.MeshStandardMaterial({
       color: '#fef08a',
       emissive: '#facc15',
-      emissiveIntensity: isNight ? 2.2 : 0.8,
+      emissiveIntensity: isNight ? 2.4 : 0.9,
     });
-    const acMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.25 });
-    const ceilY = floorY + room.height - 0.35;
-
-    const lights = Math.min(6, room.electrical?.lights || 2);
-    const cols = lights > 2 ? 2 : 1;
-    const rows = Math.ceil(lights / cols);
-    for (let i = 0; i < lights; i++) {
-      const c = i % cols;
-      const r = Math.floor(i / cols);
-      const lx = room.x + ((c + 1) / (cols + 1)) * room.width;
-      const lz = room.z + ((r + 1) / (rows + 1)) * room.depth;
-      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.12, 16), ledMat);
-      disc.position.set(lx, ceilY, lz);
-      parent.add(disc);
+    const customPts = room.electrical?.lightPositions;
+    if (Array.isArray(customPts) && customPts.length > 0) {
+      customPts.forEach((pt) => {
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.12, 16), ledMat);
+        disc.position.set(room.x + pt.x * room.width, ceilY, room.z + pt.z * room.depth);
+        parent.add(disc);
+      });
+    } else {
+      const lights = Math.min(12, room.electrical?.lights || 2);
+      const cols = lights > 2 ? 2 : 1;
+      const rows = Math.ceil(lights / cols);
+      for (let i = 0; i < lights; i++) {
+        const c = i % cols;
+        const r = Math.floor(i / cols);
+        const lx = room.x + ((c + 1) / (cols + 1)) * room.width;
+        const lz = room.z + ((r + 1) / (rows + 1)) * room.depth;
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.12, 16), ledMat);
+        disc.position.set(lx, ceilY, lz);
+        parent.add(disc);
+      }
     }
+  }
 
+  if (showElectrical) {
+    const acMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.25 });
     if ((room.electrical?.ac || 0) > 0) {
       addBox(parent, 3.2, 0.95, 0.75, cx, ceilY - 1.2, room.z + 0.8, acMat);
     }
 
-    // 3D PVC Electrical Conduit Pipes along ceiling + vertical wall drops to Switchboards
     const conduitMat = new THREE.MeshStandardMaterial({
       color: '#f59e0b',
       emissive: '#d97706',
@@ -462,14 +702,11 @@ function buildRoomInteriors(parent, room, floorY, options) {
       roughness: 0.35,
     });
     const switchMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.25 });
-    // Main ceiling conduit trunk across room
     addBox(parent, room.width * 0.72, 0.1, 0.1, cx, ceilY - 0.12, cz, conduitMat, { castShadow: false });
     addBox(parent, 0.1, 0.1, room.depth * 0.72, cx, ceilY - 0.12, cz, conduitMat, { castShadow: false });
-    // Vertical conduit drop to wall switchboard
     const sbZ = room.z + 0.45;
     addBox(parent, 0.09, room.height * 0.52, 0.09, room.x + 1.4, floorY + room.height * 0.72, sbZ, conduitMat, { castShadow: false });
     addBox(parent, 0.75, 0.55, 0.16, room.x + 1.4, floorY + 4.4, sbZ + 0.05, switchMat, { castShadow: false });
-    // Power socket drop on right wall
     addBox(parent, 0.09, room.height * 0.76, 0.09, room.x + room.width - 0.45, floorY + room.height * 0.58, cz, conduitMat, { castShadow: false });
     addBox(parent, 0.16, 0.4, 0.5, room.x + room.width - 0.5, floorY + 2.0, cz, switchMat, { castShadow: false });
   }
@@ -934,26 +1171,84 @@ export function buildConstructionScene(project, structural, options = {}) {
     addBox(root, 0.8, basementH, bounds.spanD + 1.5, bounds.maxX, -basementH / 2, bounds.minZ + bounds.spanD / 2, retMat);
   }
 
-  // Boundary Wall & Front Gate
-  const wallBoundaryMat = new THREE.MeshStandardMaterial({
-    color: isUnpainted ? '#8b857e' : '#64748b',
-    roughness: 0.78,
-    transparent: isRods,
-    opacity: isRods ? 0.25 : 1,
-  });
-  addBox(root, 0.6, 5.0, plot.depth, 0.3, 2.5, plot.depth / 2, wallBoundaryMat);
-  addBox(root, 0.6, 5.0, plot.depth, plot.width - 0.3, 2.5, plot.depth / 2, wallBoundaryMat);
-  addBox(root, plot.width, 5.0, 0.6, plot.width / 2, 2.5, 0.3, wallBoundaryMat);
-  const gateWidth = Math.min(16, plot.width * 0.42);
-  const sideFrontW = Math.max(2, (plot.width - gateWidth) / 2);
-  addBox(root, sideFrontW, 4.5, 0.6, sideFrontW / 2, 2.25, plot.depth - 0.3, wallBoundaryMat);
-  addBox(root, sideFrontW, 4.5, 0.6, plot.width - sideFrontW / 2, 2.25, plot.depth - 0.3, wallBoundaryMat);
-  const gateMat = new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.7, roughness: 0.3 });
-  const gateBars = Math.floor(gateWidth / 0.8);
-  for (let g = 0; g <= gateBars; g++) {
-    addBox(root, 0.14, 4.6, 0.14, sideFrontW + g * (gateWidth / gateBars), 2.35, plot.depth - 0.3, gateMat);
+  // Boundary / Compound Wall & Dynamic Gates (Front / Back / Left / Right)
+  const compound = project.compound || { enabled: true, wallHeight: 5.5, wallColor: '#64748b', gates: [] };
+  if (compound.enabled !== false) {
+    const cH = compound.wallHeight || 5.5;
+    const wallBoundaryMat = new THREE.MeshStandardMaterial({
+      color: isUnpainted ? '#8b857e' : (compound.wallColor || '#64748b'),
+      roughness: 0.78,
+      transparent: isRods,
+      opacity: isRods ? 0.25 : 1,
+    });
+    const gates = compound.gates || [
+      { id: 'gate-main', side: 'front', offsetPct: 50, widthFt: Math.min(16, plot.width * 0.42), heightFt: 6, style: 'sliding', color: '#1e293b' },
+    ];
+
+    const renderCompoundSide = (sideName, totalLen) => {
+      const sideGates = gates
+        .filter((g) => g.side === sideName)
+        .map((g) => {
+          const gw = Math.min(totalLen - 2, Math.max(3, g.widthFt || 12));
+          const center = Math.max(gw / 2 + 1, Math.min(totalLen - gw / 2 - 1, ((g.offsetPct ?? 50) / 100) * totalLen));
+          return { ...g, gw, start: center - gw / 2, end: center + gw / 2 };
+        })
+        .sort((a, b) => a.start - b.start);
+
+      const isHorizontal = sideName === 'front' || sideName === 'back';
+      const fixedCoord = sideName === 'front' ? plot.depth - 0.3 : sideName === 'back' ? 0.3 : sideName === 'left' ? 0.3 : plot.width - 0.3;
+
+      let cursor = 0;
+      sideGates.forEach((g) => {
+        if (g.start > cursor + 0.3) {
+          const segLen = g.start - cursor;
+          const mid = cursor + segLen / 2;
+          if (isHorizontal) addBox(root, segLen, cH, 0.6, mid, cH / 2, fixedCoord, wallBoundaryMat);
+          else addBox(root, 0.6, cH, segLen, fixedCoord, cH / 2, mid, wallBoundaryMat);
+        }
+
+        // Gate Pillars
+        const gH = g.heightFt || 6;
+        if (isHorizontal) {
+          addBox(root, 1.1, gH + 0.6, 1.1, g.start, (gH + 0.6) / 2, fixedCoord, wallBoundaryMat);
+          addBox(root, 1.1, gH + 0.6, 1.1, g.end, (gH + 0.6) / 2, fixedCoord, wallBoundaryMat);
+        } else {
+          addBox(root, 1.1, gH + 0.6, 1.1, fixedCoord, (gH + 0.6) / 2, g.start, wallBoundaryMat);
+          addBox(root, 1.1, gH + 0.6, 1.1, fixedCoord, (gH + 0.6) / 2, g.end, wallBoundaryMat);
+        }
+
+        // Gate Bars & Frame
+        const gateMat = new THREE.MeshStandardMaterial({ color: g.color || '#1e293b', metalness: 0.72, roughness: 0.3 });
+        const bars = Math.max(4, Math.floor(g.gw / 0.85));
+        for (let b = 0; b <= bars; b++) {
+          const pos = g.start + (b * g.gw) / bars;
+          if (isHorizontal) addBox(root, 0.14, gH, 0.14, pos, gH / 2 + 0.15, fixedCoord, gateMat, { userData: { kind: 'gate', id: g.id } });
+          else addBox(root, 0.14, gH, 0.14, fixedCoord, gH / 2 + 0.15, pos, gateMat, { userData: { kind: 'gate', id: g.id } });
+        }
+        const midGate = (g.start + g.end) / 2;
+        if (isHorizontal) {
+          addBox(root, g.gw, 0.25, 0.22, midGate, gH + 0.05, fixedCoord, gateMat, { userData: { kind: 'gate', id: g.id } });
+          addBox(root, g.gw, 0.25, 0.22, midGate, 0.3, fixedCoord, gateMat, { userData: { kind: 'gate', id: g.id } });
+        } else {
+          addBox(root, 0.22, 0.25, g.gw, fixedCoord, gH + 0.05, midGate, gateMat, { userData: { kind: 'gate', id: g.id } });
+          addBox(root, 0.22, 0.25, g.gw, fixedCoord, 0.3, midGate, gateMat, { userData: { kind: 'gate', id: g.id } });
+        }
+        cursor = g.end;
+      });
+
+      if (cursor < totalLen - 0.3) {
+        const segLen = totalLen - cursor;
+        const mid = cursor + segLen / 2;
+        if (isHorizontal) addBox(root, segLen, cH, 0.6, mid, cH / 2, fixedCoord, wallBoundaryMat);
+        else addBox(root, 0.6, cH, segLen, fixedCoord, cH / 2, mid, wallBoundaryMat);
+      }
+    };
+
+    renderCompoundSide('front', plot.width);
+    renderCompoundSide('back', plot.width);
+    renderCompoundSide('left', plot.depth);
+    renderCompoundSide('right', plot.depth);
   }
-  addBox(root, gateWidth, 0.25, 0.22, plot.width / 2, 4.55, plot.depth - 0.3, gateMat);
 
   // Dimension Sprites
   const wSprite = makeTextSprite(`PLOT WIDTH: ${plot.width} ft`, { scale: 1.0 });
@@ -1072,6 +1367,28 @@ export function buildConstructionScene(project, structural, options = {}) {
 
       if (room.type === 'pool') {
         // Pool has no walls
+      } else if (room.type === 'veranda') {
+        // Veranda / Front Sit-Out: Open porch columns + low perimeter railing
+        const colMat = new THREE.MeshStandardMaterial({ color: isUnpainted ? '#78716c' : '#e2e8f0', roughness: 0.5 });
+        const railMat = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.6, roughness: 0.3 });
+        [room.x + 0.4, room.x + room.width / 2, room.x + room.width - 0.4].forEach((vx) => {
+          addBox(root, 0.65, wallH, 0.65, vx, wallCenterY, room.z + room.depth - 0.4, colMat, { userData: { kind: 'room', id: room.id } });
+        });
+        addBox(root, room.width, 2.8, 0.25, room.x + room.width / 2, floorY + 1.6, room.z + room.depth - 0.3, railMat);
+      } else if (room.type === 'shed') {
+        // Ground Steel Sheet Shed: 4 steel posts + sloped galvalume sheet roof
+        const stMat = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.72, roughness: 0.35 });
+        const shMat = new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.5, roughness: 0.38 });
+        [room.x + 0.4, room.x + room.width - 0.4].forEach((sx) => {
+          [room.z + 0.4, room.z + room.depth - 0.4].forEach((sz) => {
+            addBox(root, 0.45, wallH, 0.45, sx, wallCenterY, sz, stMat, { userData: { kind: 'room', id: room.id } });
+          });
+        });
+        const roofSheet = new THREE.Mesh(new THREE.BoxGeometry(room.width + 1.2, 0.2, room.depth + 1.2), shMat);
+        roofSheet.position.set(room.x + room.width / 2, floorY + wallH + 0.5, room.z + room.depth / 2);
+        roofSheet.rotation.x = 0.14;
+        roofSheet.castShadow = true;
+        root.add(roofSheet);
       } else if (room.type === 'parking') {
         addBox(root, wt, wallH, room.depth, room.x + wt / 2, wallCenterY, room.z + room.depth / 2, wallMat, {
           userData: { kind: 'room', id: room.id },
@@ -1091,21 +1408,106 @@ export function buildConstructionScene(project, structural, options = {}) {
         addBox(root, 0.12, 3.2, room.depth, room.x + 0.15, floorY + 2.0, room.z + room.depth / 2, glassRail);
         addBox(root, 0.12, 3.2, room.depth, room.x + room.width - 0.15, floorY + 2.0, room.z + room.depth / 2, glassRail);
       } else {
-        addBox(root, room.width, wallH, wt, room.x + room.width / 2, wallCenterY, room.z + wt / 2, accentWallMat, { userData: { kind: 'room', id: room.id } });
-        addBox(root, wt, wallH, room.depth, room.x + wt / 2, wallCenterY, room.z + room.depth / 2, wallMat, { userData: { kind: 'room', id: room.id } });
-        addBox(root, wt, wallH, room.depth, room.x + room.width - wt / 2, wallCenterY, room.z + room.depth / 2, wallMat, { userData: { kind: 'room', id: room.id } });
-        if (!xrayWalls) {
-          addBox(root, room.width * 0.38, wallH, wt, room.x + room.width * 0.19, wallCenterY, room.z + room.depth - wt / 2, wallMat, { userData: { kind: 'room', id: room.id } });
-          addBox(root, room.width * 0.38, wallH, wt, room.x + room.width * 0.81, wallCenterY, room.z + room.depth - wt / 2, wallMat, { userData: { kind: 'room', id: room.id } });
-          addBox(root, room.width * 0.24, wallH * 0.28, wt, room.x + room.width * 0.5, floorY + wallH - wallH * 0.14, room.z + room.depth - wt / 2, wallMat);
-          if (!isUnpainted) {
-            const winGlass = new THREE.MeshStandardMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.45, metalness: 0.4, roughness: 0.1 });
-            addBox(root, room.width * 0.22, wallH * 0.45, 0.12, room.x + room.width * 0.5, floorY + wallH * 0.48, room.z + room.depth - wt / 2, winGlass);
+        // Build all 4 room walls + Door & Window Cutouts/Frames
+        const roomDoors = room.fixtures?.doors || [{ id: 'd-def', wall: 'front', widthFt: 3.5, offsetPct: 24, style: 'flush' }];
+        const roomWins = room.fixtures?.windows || [{ id: 'w-def', wall: 'front', widthFt: 4.5, offsetPct: 68 }];
+        const doorMat = new THREE.MeshStandardMaterial({ color: '#6b3e26', roughness: 0.45 });
+        const frameMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.4 });
+        const winGlass = new THREE.MeshStandardMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.45, metalness: 0.4, roughness: 0.1 });
+
+        const renderRoomWall = (wallSide, wallLength, isAccent) => {
+          const mat = isAccent ? accentWallMat : wallMat;
+          const isHoriz = wallSide === 'front' || wallSide === 'back';
+          const fixedCoord =
+            wallSide === 'back'
+              ? room.z + wt / 2
+              : wallSide === 'front'
+              ? room.z + room.depth - wt / 2
+              : wallSide === 'left'
+              ? room.x + wt / 2
+              : room.x + room.width - wt / 2;
+          const baseStart = isHoriz ? room.x : room.z;
+
+          const openings = [
+            ...roomDoors
+              .filter((d) => d.wall === wallSide)
+              .map((d) => {
+                const ow = Math.min(wallLength - 1, Math.max(2.5, d.widthFt || 3.5));
+                const center = Math.max(ow / 2 + 0.5, Math.min(wallLength - ow / 2 - 0.5, ((d.offsetPct ?? 30) / 100) * wallLength));
+                return { kind: 'door', style: d.style || 'flush', start: center - ow / 2, end: center + ow / 2, ow };
+              }),
+            ...roomWins
+              .filter((w) => w.wall === wallSide)
+              .map((w) => {
+                const ow = Math.min(wallLength - 1, Math.max(2, w.widthFt || 4));
+                const center = Math.max(ow / 2 + 0.5, Math.min(wallLength - ow / 2 - 0.5, ((w.offsetPct ?? 65) / 100) * wallLength));
+                return { kind: 'window', start: center - ow / 2, end: center + ow / 2, ow };
+              }),
+          ].sort((a, b) => a.start - b.start);
+
+          if (xrayWalls || openings.length === 0) {
+            const mid = baseStart + wallLength / 2;
+            if (isHoriz) addBox(root, wallLength, wallH, wt, mid, wallCenterY, fixedCoord, mat, { userData: { kind: 'room', id: room.id } });
+            else addBox(root, wt, wallH, wallLength, fixedCoord, wallCenterY, mid, mat, { userData: { kind: 'room', id: room.id } });
+            return;
           }
-        }
+
+          let cur = 0;
+          openings.forEach((op) => {
+            if (op.start > cur + 0.1) {
+              const seg = op.start - cur;
+              const mid = baseStart + cur + seg / 2;
+              if (isHoriz) addBox(root, seg, wallH, wt, mid, wallCenterY, fixedCoord, mat, { userData: { kind: 'room', id: room.id } });
+              else addBox(root, wt, wallH, seg, fixedCoord, wallCenterY, mid, mat, { userData: { kind: 'room', id: room.id } });
+            }
+
+            const opMid = baseStart + (op.start + op.end) / 2;
+            if (op.kind === 'door') {
+              const doorH = Math.min(wallH - 0.5, 7.2);
+              const lintelH = Math.max(0.4, wallH - doorH);
+              const dPanelMat = op.style === 'glass' ? winGlass : doorMat;
+              if (isHoriz) {
+                addBox(root, op.ow, lintelH, wt, opMid, floorY + 0.35 + doorH + lintelH / 2, fixedCoord, mat);
+                addBox(root, op.ow - 0.2, doorH, 0.16, opMid, floorY + 0.35 + doorH / 2, fixedCoord, dPanelMat);
+              } else {
+                addBox(root, wt, lintelH, op.ow, fixedCoord, floorY + 0.35 + doorH + lintelH / 2, opMid, mat);
+                addBox(root, 0.16, doorH, op.ow - 0.2, fixedCoord, floorY + 0.35 + doorH / 2, opMid, dPanelMat);
+              }
+            } else {
+              // Window sill + lintel + frame + glass
+              const sillH = 2.8;
+              const winH = Math.min(4.2, wallH - 3.6);
+              const topH = Math.max(0.4, wallH - sillH - winH);
+              if (isHoriz) {
+                addBox(root, op.ow, sillH, wt, opMid, floorY + 0.35 + sillH / 2, fixedCoord, mat);
+                addBox(root, op.ow, topH, wt, opMid, floorY + 0.35 + sillH + winH + topH / 2, fixedCoord, mat);
+                addBox(root, op.ow, winH, 0.18, opMid, floorY + 0.35 + sillH + winH / 2, fixedCoord, frameMat);
+                if (!isUnpainted) addBox(root, op.ow - 0.2, winH - 0.2, 0.1, opMid, floorY + 0.35 + sillH + winH / 2, fixedCoord, winGlass);
+              } else {
+                addBox(root, wt, sillH, op.ow, fixedCoord, floorY + 0.35 + sillH / 2, opMid, mat);
+                addBox(root, wt, topH, op.ow, fixedCoord, floorY + 0.35 + sillH + winH + topH / 2, opMid, mat);
+                addBox(root, 0.18, winH, op.ow, fixedCoord, floorY + 0.35 + sillH + winH / 2, opMid, frameMat);
+                if (!isUnpainted) addBox(root, 0.1, winH - 0.2, op.ow - 0.2, fixedCoord, floorY + 0.35 + sillH + winH / 2, opMid, winGlass);
+              }
+            }
+            cur = Math.max(cur, op.end);
+          });
+
+          if (cur < wallLength - 0.1) {
+            const seg = wallLength - cur;
+            const mid = baseStart + cur + seg / 2;
+            if (isHoriz) addBox(root, seg, wallH, wt, mid, wallCenterY, fixedCoord, mat, { userData: { kind: 'room', id: room.id } });
+            else addBox(root, wt, wallH, seg, fixedCoord, wallCenterY, mid, mat, { userData: { kind: 'room', id: room.id } });
+          }
+        };
+
+        renderRoomWall('back', room.width, true);
+        renderRoomWall('left', room.depth, false);
+        renderRoomWall('right', room.depth, false);
+        renderRoomWall('front', room.width, false);
       }
 
-      if (showRoof && !xrayWalls && !dollhouseCutaway && room.type !== 'balcony' && room.type !== 'pool') {
+      if (showRoof && !xrayWalls && !dollhouseCutaway && room.type !== 'balcony' && room.type !== 'pool' && room.type !== 'shed') {
         const slabMat = new THREE.MeshStandardMaterial({ color: isUnpainted ? '#94a3b8' : '#e2e8f0', roughness: 0.8 });
         addBox(root, room.width + 0.4, 0.4, room.depth + 0.4, room.x + room.width / 2, floorY + room.height + 0.1, room.z + room.depth / 2, slabMat);
       }
@@ -1168,7 +1570,7 @@ export function buildConstructionScene(project, structural, options = {}) {
     addBox(root, 1.8, 2.4, 0.45, structural.bounds.minX + 1.5, 5.2, structural.bounds.maxZ - 0.6, dbMat);
   }
 
-  // 7. Optional Rooftop Shed
+  // 7. Optional Rooftop Sheet Shed (with customizable height, offsetZ & pitch slope)
   const shed = structure.rooftopShed;
   if (shed?.enabled && showRoof && !isRods && !dollhouseCutaway && (visibleFloor === 'all' || Number(visibleFloor) >= structure.floors - 1)) {
     const roofY = structure.floors * structure.floorHeight + 0.3;
@@ -1193,7 +1595,7 @@ export function buildConstructionScene(project, structural, options = {}) {
       });
     });
 
-    const pitchH = 2.4;
+    const pitchH = shed.pitchHeight || 2.4;
     const slopeAngle = Math.atan2(pitchH, sd / 2);
     const panelLen = Math.hypot(sd / 2 + 1.0, pitchH);
 

@@ -54,6 +54,8 @@ const Viewport3D = forwardRef(function Viewport3D(
   const controlsRef = useRef(null);
   const modelGroupRef = useRef(null);
   const lightsRef = useRef({});
+  const needsRenderRef = useRef(true);
+  const autoRotateRef = useRef(false);
 
   // Time of day slider 0..100: 15 = Day, 58 = Sunset (6:45 PM), 90 = Night
   const [timeOfDay, setTimeOfDay] = useState(55);
@@ -101,6 +103,7 @@ const Viewport3D = forwardRef(function Viewport3D(
         cam.position.set(span * 0.35, 7.5, span * 0.95);
       }
       ctrl.update();
+      needsRenderRef.current = true;
     },
     [activePart, isolatedRoom, project.plot.width, project.plot.depth, welding.widthFt, welding.depthFt]
   );
@@ -117,6 +120,7 @@ const Viewport3D = forwardRef(function Viewport3D(
     const dist = Math.max(room.width, room.depth, 16) * 1.45;
     cam.position.set(rx + dist * 0.65, ry + dist * 0.85, rz + dist * 0.85);
     ctrl.update();
+    needsRenderRef.current = true;
   };
 
   useImperativeHandle(ref, () => ({
@@ -144,29 +148,35 @@ const Viewport3D = forwardRef(function Viewport3D(
     camera.position.set(55, 42, 58);
     cameraRef.current = camera;
 
+    const isMobile = typeof window !== 'undefined' && (window.innerWidth < 768 || navigator.maxTouchPoints > 0);
+
     const renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !isMobile,
       preserveDrawingBuffer: true,
-      powerPreference: 'high-performance',
+      powerPreference: isMobile ? 'default' : 'high-performance',
     });
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 2));
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
-    // Realistic PBR Studio Environment Reflections (glass, water, marble, steel)
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environment = envTex;
-    scene.environmentIntensity = 0.55;
+    // Realistic PBR Studio Environment Reflections (skip heavy PMREM on mobile to prevent GPU hang)
+    let pmrem = null;
+    let envTex = null;
+    if (!isMobile) {
+      pmrem = new THREE.PMREMGenerator(renderer);
+      envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environment = envTex;
+      scene.environmentIntensity = 0.55;
+    }
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.07;
+    controls.dampingFactor = 0.08;
     controls.maxPolarAngle = Math.PI / 2 + 0.15;
     controls.minDistance = 8;
     controls.maxDistance = 190;
@@ -175,16 +185,20 @@ const Viewport3D = forwardRef(function Viewport3D(
       TWO: THREE.TOUCH.DOLLY_PAN,
     };
     controls.target.set(0, 6, 0);
+    controls.addEventListener('change', () => {
+      needsRenderRef.current = true;
+    });
     controlsRef.current = controls;
 
-    const hemi = new THREE.HemisphereLight('#fde68a', '#1e293b', 0.78);
+    const hemi = new THREE.HemisphereLight('#fde68a', '#1e293b', 0.85);
     scene.add(hemi);
 
     const sun = new THREE.DirectionalLight('#fffbeb', 1.45);
     sun.position.set(45, 72, 48);
     sun.castShadow = true;
-    sun.shadow.mapSize.width = 2048;
-    sun.shadow.mapSize.height = 2048;
+    const shadowSize = isMobile ? 512 : 1024;
+    sun.shadow.mapSize.width = shadowSize;
+    sun.shadow.mapSize.height = shadowSize;
     sun.shadow.camera.near = 10;
     sun.shadow.camera.far = 200;
     const d = 55;
@@ -211,8 +225,10 @@ const Viewport3D = forwardRef(function Viewport3D(
 
     const onPointerDown = (e) => {
       downPos = { x: e.clientX, y: e.clientY };
+      needsRenderRef.current = true;
     };
     const onPointerUp = (e) => {
+      needsRenderRef.current = true;
       const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
       if (dist > 6 || !modelGroupRef.current) return;
       const rect = renderer.domElement.getBoundingClientRect();
@@ -237,6 +253,7 @@ const Viewport3D = forwardRef(function Viewport3D(
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
+        needsRenderRef.current = true;
       }
     });
     resizeObs.observe(container);
@@ -244,8 +261,11 @@ const Viewport3D = forwardRef(function Viewport3D(
     let rafId;
     const animate = () => {
       rafId = requestAnimationFrame(animate);
-      controls.update();
-      renderer.render(scene, camera);
+      const moved = controls.update();
+      if (needsRenderRef.current || moved || autoRotateRef.current) {
+        renderer.render(scene, camera);
+        needsRenderRef.current = false;
+      }
     };
     animate();
 
@@ -255,8 +275,8 @@ const Viewport3D = forwardRef(function Viewport3D(
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
-      pmrem.dispose();
-      envTex.dispose();
+      pmrem?.dispose();
+      envTex?.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
@@ -265,9 +285,11 @@ const Viewport3D = forwardRef(function Viewport3D(
   }, []);
 
   useEffect(() => {
+    autoRotateRef.current = autoRotate;
     if (controlsRef.current) {
       controlsRef.current.autoRotate = autoRotate;
       controlsRef.current.autoRotateSpeed = 1.1;
+      needsRenderRef.current = true;
     }
   }, [autoRotate]);
 
@@ -307,6 +329,7 @@ const Viewport3D = forwardRef(function Viewport3D(
       sun.color.set('#93c5fd');
       fill.intensity = 0.22;
     }
+    needsRenderRef.current = true;
   }, [timeOfDay]);
 
   useEffect(() => {
@@ -344,6 +367,7 @@ const Viewport3D = forwardRef(function Viewport3D(
 
     modelGroupRef.current = group;
     scene.add(group);
+    needsRenderRef.current = true;
   }, [
     activePart,
     project,

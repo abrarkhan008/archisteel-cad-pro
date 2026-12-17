@@ -10,6 +10,7 @@ import {
 } from './Icons';
 import { CURRENCIES } from '../data/presets';
 import { formatArea, formatMoney } from '../utils/calculations';
+import NumInput from './NumInput';
 
 export default function QuotationPanel({
   activePart,
@@ -136,22 +137,33 @@ export default function QuotationPanel({
                   {structural.pillarCount} Pillars • {siteMetrics.parkingCars} Cars • {siteMetrics.washroomsCount} Baths
                 </div>
               </div>
-              <div className="bg-slate-900/80 border border-yellow-500/25 rounded-xl p-2.5">
-                <div className="text-[10px] uppercase tracking-wider text-yellow-300">Electrician Cost</div>
-                <div className="text-sm font-bold text-white font-mono-cad mt-0.5">
-                  {formatMoney(boq.electricianCostUSD, cur)}
+              <div className="col-span-2 grid grid-cols-3 gap-1.5">
+                <div className="bg-slate-900/80 border border-yellow-500/25 rounded-xl p-2">
+                  <div className="text-[9.5px] uppercase tracking-wider text-yellow-300">Electrician</div>
+                  <div className="text-xs font-bold text-white font-mono-cad mt-0.5">
+                    {formatMoney(boq.electricianCostUSD || 0, cur)}
+                  </div>
+                  <div className="text-[9px] text-slate-400">
+                    {mep.electricalConduitFt}ft • {mep.totalElectricalPoints} Pts
+                  </div>
                 </div>
-                <div className="text-[10px] text-slate-400">
-                  {mep.electricalConduitFt} ft Conduit • {mep.totalElectricalPoints} Pts
+                <div className="bg-slate-900/80 border border-cyan-500/25 rounded-xl p-2">
+                  <div className="text-[9.5px] uppercase tracking-wider text-cyan-300">Plumber</div>
+                  <div className="text-xs font-bold text-white font-mono-cad mt-0.5">
+                    {formatMoney(boq.plumberCostUSD || 0, cur)}
+                  </div>
+                  <div className="text-[9px] text-slate-400">
+                    {mep.waterSupplyPipeFt}ft • {mep.gutterPipeFt}ft Gut
+                  </div>
                 </div>
-              </div>
-              <div className="bg-slate-900/80 border border-cyan-500/25 rounded-xl p-2.5">
-                <div className="text-[10px] uppercase tracking-wider text-cyan-300">Plumber & Gutter</div>
-                <div className="text-sm font-bold text-white font-mono-cad mt-0.5">
-                  {formatMoney(boq.plumberCostUSD, cur)}
-                </div>
-                <div className="text-[10px] text-slate-400">
-                  {mep.waterSupplyPipeFt}ft Water • {mep.gutterPipeFt}ft Gutter
+                <div className="bg-slate-900/80 border border-amber-500/30 rounded-xl p-2">
+                  <div className="text-[9.5px] uppercase tracking-wider text-amber-300">Carpenter</div>
+                  <div className="text-xs font-bold text-white font-mono-cad mt-0.5">
+                    {formatMoney(boq.carpenterCostUSD || 0, cur)}
+                  </div>
+                  <div className="text-[9px] text-slate-400">
+                    Doors, Wardrobes &amp; TV
+                  </div>
                 </div>
               </div>
               <div className="col-span-2 bg-slate-900/80 border border-amber-500/25 rounded-xl p-2.5 grid grid-cols-3 gap-2 text-[10px]">
@@ -221,15 +233,15 @@ export default function QuotationPanel({
                       <div className="flex items-center justify-between text-[10px] pt-1 border-t border-slate-800/60">
                         <label className="flex items-center gap-1 text-slate-400">
                           <span>Exact Rate $:</span>
-                          <input
-                            type="number"
+                          <NumInput
                             min={0}
+                            max={100000}
                             step={0.05}
                             value={materialRateOverrides?.[sm.id] ?? sm.rateUSD}
-                            onChange={(e) =>
+                            onChange={(v) =>
                               setMaterialRateOverrides?.((prev) => ({
                                 ...prev,
-                                [sm.id]: Number(e.target.value) || 0,
+                                [sm.id]: v,
                               }))
                             }
                             className="w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[10px] font-mono-cad text-slate-200"
@@ -272,12 +284,12 @@ export default function QuotationPanel({
                 </span>
                 <div className="flex items-center gap-1.5 text-[11px]">
                   <span className="text-slate-400">Tax %</span>
-                  <input
-                    type="number"
+                  <NumInput
                     min={0}
                     max={30}
+                    step={0.5}
                     value={taxPct}
-                    onChange={(e) => setTaxPct(Number(e.target.value) || 0)}
+                    onChange={(v) => setTaxPct(v)}
                     className="w-12 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-xs font-mono-cad text-center"
                   />
                 </div>
@@ -311,15 +323,15 @@ export default function QuotationPanel({
                         {!row.isCustom && row.id !== 'boq-flooring' && (
                           <label className="flex items-center gap-1 text-slate-400">
                             <span>Rate $:</span>
-                            <input
-                              type="number"
+                            <NumInput
                               min={0}
+                              max={500000}
                               step={0.5}
                               value={rateOverrides[row.id] ?? row.rateUSD}
-                              onChange={(e) =>
+                              onChange={(v) =>
                                 setRateOverrides((prev) => ({
                                   ...prev,
-                                  [row.id]: Number(e.target.value) || 0,
+                                  [row.id]: v,
                                 }))
                               }
                               className="w-16 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-[11px] font-mono-cad text-slate-200"
@@ -343,11 +355,12 @@ export default function QuotationPanel({
                   onChange={(e) => setNewItemText(e.target.value)}
                   className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
                 />
-                <input
-                  type="number"
+                <NumInput
+                  min={0}
+                  max={1000000}
                   placeholder="$"
                   value={newItemCost}
-                  onChange={(e) => setNewItemCost(e.target.value)}
+                  onChange={(v) => setNewItemCost(v)}
                   className="w-20 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs font-mono-cad"
                 />
                 <button

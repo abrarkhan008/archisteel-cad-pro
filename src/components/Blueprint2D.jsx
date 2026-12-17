@@ -11,6 +11,7 @@ import {
   ZoomOut,
 } from './Icons';
 import { formatLen, getRoomPaint } from '../utils/calculations';
+import { GRILL_PATTERNS, WELDING_PAINTS } from '../data/presets';
 
 const PX_PER_FT = 14;
 
@@ -26,6 +27,9 @@ const Blueprint2D = forwardRef(function Blueprint2D(
     onUpdateRoom,
     onUpdatePot,
     onUpdatePillar,
+    onUpdateGate,
+    onUpdateSump,
+    onUpdateWelding,
     visibleFloor,
     setVisibleFloor,
     showStructure,
@@ -127,6 +131,82 @@ const Blueprint2D = forwardRef(function Blueprint2D(
       const nx = Math.max(1, Math.min(project.plot.width - 1, pos.xFt));
       const nz = Math.max(1, Math.min(project.plot.depth - 1, pos.zFt));
       onUpdatePot(dragState.id, { x: nx, z: nz });
+    } else if (dragState.mode === 'gate' && onUpdateGate) {
+      const pos = clientToSvgFt(e.clientX, e.clientY, 0.5);
+      const isHoriz = dragState.side === 'front' || dragState.side === 'back';
+      const totalLen = isHoriz ? project.plot.width : project.plot.depth;
+      const pct = Math.max(10, Math.min(90, Math.round(((isHoriz ? pos.xFt : pos.zFt) / totalLen) * 100)));
+      onUpdateGate(dragState.id, { offsetPct: pct });
+    } else if (dragState.mode === 'sump' && onUpdateSump) {
+      const pos = clientToSvgFt(e.clientX, e.clientY, 0.5);
+      const nx = Math.max(2, Math.min(project.plot.width - 2, pos.xFt));
+      const nz = Math.max(2, Math.min(project.plot.depth - 2, pos.zFt));
+      onUpdateSump({ x: nx, z: nz });
+    } else if (dragState.mode === 'light' && onUpdateRoom) {
+      const pos = clientToSvgFt(e.clientX, e.clientY, 0.5);
+      const rm = project.rooms.find((r) => r.id === dragState.roomId);
+      if (rm) {
+        const lx = Math.max(0.08, Math.min(0.92, (pos.xFt - rm.x) / rm.width));
+        const lz = Math.max(0.08, Math.min(0.92, (pos.zFt - rm.z) / rm.depth));
+        const nextPts = [...dragState.pts];
+        nextPts[dragState.idx] = { x: Number(lx.toFixed(2)), z: Number(lz.toFixed(2)) };
+        onUpdateRoom(rm.id, {
+          electrical: { ...rm.electrical, lightPositions: nextPts },
+        });
+      }
+    } else if ((dragState.mode === 'door' || dragState.mode === 'window') && onUpdateRoom) {
+      const pos = clientToSvgFt(e.clientX, e.clientY, 0.5);
+      const rm = project.rooms.find((r) => r.id === dragState.roomId);
+      if (rm) {
+        const dFront = Math.abs(pos.zFt - (rm.z + rm.depth));
+        const dBack = Math.abs(pos.zFt - rm.z);
+        const dLeft = Math.abs(pos.xFt - rm.x);
+        const dRight = Math.abs(pos.xFt - (rm.x + rm.width));
+        const minD = Math.min(dFront, dBack, dLeft, dRight);
+        const wall =
+          minD === dFront ? 'front' : minD === dBack ? 'back' : minD === dLeft ? 'left' : 'right';
+        const isHoriz = wall === 'front' || wall === 'back';
+        const offsetPct = Math.max(
+          8,
+          Math.min(
+            92,
+            Math.round(
+              (isHoriz ? (pos.xFt - rm.x) / rm.width : (pos.zFt - rm.z) / rm.depth) * 100
+            )
+          )
+        );
+        const key = dragState.mode === 'door' ? 'doors' : 'windows';
+        const list = (rm.fixtures?.[key] || []).map((item) =>
+          item.id === dragState.itemId ? { ...item, wall, offsetPct } : item
+        );
+        onUpdateRoom(rm.id, { fixtures: { ...rm.fixtures, [key]: list } });
+      }
+    } else if (dragState.mode === 'wardrobe' && onUpdateRoom) {
+      const pos = clientToSvgFt(e.clientX, e.clientY, 0.5);
+      const rm = project.rooms.find((r) => r.id === dragState.roomId);
+      if (rm) {
+        const dFront = Math.abs(pos.zFt - (rm.z + rm.depth));
+        const dBack = Math.abs(pos.zFt - rm.z);
+        const dLeft = Math.abs(pos.xFt - rm.x);
+        const dRight = Math.abs(pos.xFt - (rm.x + rm.width));
+        const minD = Math.min(dFront, dBack, dLeft, dRight);
+        const wall =
+          minD === dFront ? 'front' : minD === dBack ? 'back' : minD === dLeft ? 'left' : 'right';
+        const isHoriz = wall === 'front' || wall === 'back';
+        const offsetPct = Math.max(
+          15,
+          Math.min(
+            85,
+            Math.round(
+              (isHoriz ? (pos.xFt - rm.x) / rm.width : (pos.zFt - rm.z) / rm.depth) * 100
+            )
+          )
+        );
+        const list = (rm.fixtures?.wardrobes || []).map((wb) =>
+          wb.id === dragState.itemId ? { ...wb, wall, offsetPct } : wb
+        );
+        onUpdateRoom(rm.id, { fixtures: { ...rm.fixtures, wardrobes: list } });
+      }
     }
   };
 
@@ -192,6 +272,59 @@ const Blueprint2D = forwardRef(function Blueprint2D(
             <span className="hidden sm:inline">Dims</span>
           </button>
         </div>
+
+        {activePart === 'welding' && onUpdateWelding && (
+          <div className="flex flex-wrap items-center gap-1.5 bg-slate-950/90 backdrop-blur-md border border-slate-700/70 rounded-xl p-1.5 shadow-xl pointer-events-auto">
+            <span className="text-[10px] font-semibold text-amber-300 px-1.5">2D Grill Edit:</span>
+            <select
+              value={welding.grillPattern || 'vertical'}
+              onChange={(e) => onUpdateWelding({ grillPattern: e.target.value })}
+              className="bg-slate-900 text-xs text-slate-200 rounded-lg px-2 py-1 border border-slate-700 focus:outline-none"
+            >
+              {GRILL_PATTERNS.map((gp) => (
+                <option key={gp.id} value={gp.id}>
+                  {gp.name}
+                </option>
+              ))}
+            </select>
+            <button
+              onClick={() =>
+                onUpdateWelding({
+                  barSpacingIn: Math.max(2.5, Number(((welding.barSpacingIn || 5) - 0.5).toFixed(1))),
+                })
+              }
+              className="px-2 py-1 text-[11px] rounded-lg bg-slate-900 text-slate-200 border border-slate-700 hover:border-amber-400 cursor-pointer"
+              title="Tighter bar spacing"
+            >
+              -Gap
+            </button>
+            <span className="text-[10px] font-mono-cad text-amber-300 px-0.5">{welding.barSpacingIn}&quot;</span>
+            <button
+              onClick={() =>
+                onUpdateWelding({
+                  barSpacingIn: Math.min(24, Number(((welding.barSpacingIn || 5) + 0.5).toFixed(1))),
+                })
+              }
+              className="px-2 py-1 text-[11px] rounded-lg bg-slate-900 text-slate-200 border border-slate-700 hover:border-amber-400 cursor-pointer"
+              title="Wider bar spacing"
+            >
+              +Gap
+            </button>
+            <div className="flex items-center gap-1 pl-1">
+              {WELDING_PAINTS.slice(0, 5).map((wp) => (
+                <button
+                  key={wp.id}
+                  onClick={() => onUpdateWelding({ paintId: wp.id })}
+                  title={wp.name}
+                  className={`w-4 h-4 rounded-full border cursor-pointer ${
+                    welding.paintId === wp.id ? 'border-amber-400 scale-110' : 'border-slate-500'
+                  }`}
+                  style={{ backgroundColor: wp.hex }}
+                />
+              ))}
+            </div>
+          </div>
+        )}
 
         {activePart === 'construction' && (
           <div className="flex flex-wrap items-center gap-1.5 bg-slate-950/85 backdrop-blur-md border border-slate-700/70 rounded-xl p-1.5 shadow-xl pointer-events-auto">
@@ -290,21 +423,28 @@ const Blueprint2D = forwardRef(function Blueprint2D(
               strokeWidth={1}
             />
 
-            {/* Underground Sump Tank */}
+            {/* Underground Sump Tank (Draggable on 2D Sheet) */}
             {project.structure.undergroundTank?.enabled && (activeFloorNum === 0 || activeFloorNum === -1) && (
-              <g>
+              <g
+                className="cursor-move"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  setDragState({ mode: 'sump' });
+                }}
+              >
                 <rect
                   x={(project.structure.undergroundTank.x - (project.structure.undergroundTank.widthFt || 7) / 2) * PX_PER_FT}
                   y={(project.structure.undergroundTank.z - (project.structure.undergroundTank.depthFt || 5.5) / 2) * PX_PER_FT}
                   width={(project.structure.undergroundTank.widthFt || 7) * PX_PER_FT}
                   height={(project.structure.undergroundTank.depthFt || 5.5) * PX_PER_FT}
                   fill="#0284c7"
-                  fillOpacity={0.2}
+                  fillOpacity={0.25}
                   stroke="#0284c7"
                   strokeDasharray="4 2"
+                  strokeWidth={1.6}
                 />
                 <text x={project.structure.undergroundTank.x * PX_PER_FT} y={project.structure.undergroundTank.z * PX_PER_FT} fill="#0284c7" fontSize="8" fontWeight="bold" textAnchor="middle">
-                  UG SUMP {project.structure.undergroundTank.capacityLiters}L
+                  SUMP {project.structure.undergroundTank.capacityLiters}L
                 </text>
               </g>
             )}
@@ -382,29 +522,164 @@ const Blueprint2D = forwardRef(function Blueprint2D(
                     strokeWidth={isSelected ? 4 : room.type === 'balcony' || room.type === 'pool' ? 1.5 : wallPx}
                   />
 
-                  {/* Architectural Window Double-Line & Dotted Door Swing Arc */}
-                  {room.type !== 'balcony' && room.type !== 'parking' && room.type !== 'pool' && (
+                  {/* Dynamic Doors & Windows on Front / Back / Left / Right Walls */}
+                  {room.type !== 'balcony' && room.type !== 'parking' && room.type !== 'pool' && room.type !== 'shed' && room.type !== 'veranda' && (
                     <g>
-                      {/* Window bar on front wall */}
-                      <rect x={rx + rw * 0.35} y={rz + rd - 2.5} width={rw * 0.3} height={5} fill={bg} stroke={linePrimary} strokeWidth={1} />
-                      <line x1={rx + rw * 0.35} y1={rz + rd} x2={rx + rw * 0.65} y2={rz + rd} stroke={lineDim} strokeWidth={1.2} />
-                      {/* Door Swing Arc */}
-                      <path
-                        d={`M ${rx + 10} ${rz + rd} L ${rx + 10} ${rz + rd - 22} A 22 22 0 0 1 ${rx + 32} ${rz + rd}`}
-                        fill="none"
-                        stroke={textMuted}
-                        strokeDasharray="2.5 2"
-                        strokeWidth={1}
-                      />
+                      {(room.fixtures?.windows || [{ id: 'w-def', wall: 'front', widthFt: 4.5, offsetPct: 68 }]).map((w) => {
+                        const ww = Math.min(rw * 0.7, (w.widthFt || 4) * PX_PER_FT);
+                        const wd = Math.min(rd * 0.7, (w.widthFt || 4) * PX_PER_FT);
+                        const pct = (w.offsetPct ?? 65) / 100;
+                        const onDragWin = (e) => {
+                          e.stopPropagation();
+                          onSelectItem?.({ kind: 'room', id: room.id });
+                          setDragState({ mode: 'window', roomId: room.id, itemId: w.id });
+                        };
+                        if (w.wall === 'front' || w.wall === 'back') {
+                          const wx = rx + Math.max(4, Math.min(rw - ww - 4, pct * rw - ww / 2));
+                          const wy = w.wall === 'front' ? rz + rd - 2.5 : rz - 2.5;
+                          return (
+                            <g key={w.id} className="cursor-move" onPointerDown={onDragWin}>
+                              <rect x={wx} y={wy - 3} width={ww} height={11} fill="transparent" />
+                              <rect x={wx} y={wy} width={ww} height={5} fill={bg} stroke="#38bdf8" strokeWidth={1.3} />
+                              <line x1={wx} y1={wy + 2.5} x2={wx + ww} y2={wy + 2.5} stroke={lineDim} strokeWidth={1.3} />
+                            </g>
+                          );
+                        }
+                        const wy = rz + Math.max(4, Math.min(rd - wd - 4, pct * rd - wd / 2));
+                        const wx = w.wall === 'left' ? rx - 2.5 : rx + rw - 2.5;
+                        return (
+                          <g key={w.id} className="cursor-move" onPointerDown={onDragWin}>
+                            <rect x={wx - 3} y={wy} width={11} height={wd} fill="transparent" />
+                            <rect x={wx} y={wy} width={5} height={wd} fill={bg} stroke="#38bdf8" strokeWidth={1.3} />
+                            <line x1={wx + 2.5} y1={wy} x2={wx + 2.5} y2={wy + wd} stroke={lineDim} strokeWidth={1.3} />
+                          </g>
+                        );
+                      })}
+
+                      {(room.fixtures?.doors || [{ id: 'd-def', wall: 'front', widthFt: 3.5, offsetPct: 24 }]).map((d) => {
+                        const dw = Math.min(28, Math.max(14, (d.widthFt || 3.5) * PX_PER_FT * 0.65));
+                        const pct = (d.offsetPct ?? 25) / 100;
+                        const onDragDoor = (e) => {
+                          e.stopPropagation();
+                          onSelectItem?.({ kind: 'room', id: room.id });
+                          setDragState({ mode: 'door', roomId: room.id, itemId: d.id });
+                        };
+                        if (d.wall === 'front') {
+                          const dx = rx + Math.max(6, Math.min(rw - dw - 6, pct * rw - dw / 2));
+                          return (
+                            <g key={d.id} className="cursor-move" onPointerDown={onDragDoor}>
+                              <rect x={dx - 2} y={rz + rd - dw} width={dw + 4} height={dw + 4} fill="transparent" />
+                              <path d={`M ${dx} ${rz + rd} L ${dx} ${rz + rd - dw} A ${dw} ${dw} 0 0 1 ${dx + dw} ${rz + rd}`} fill="none" stroke={accentGold} strokeDasharray="2.5 2" strokeWidth={1.3} />
+                              <line x1={dx} y1={rz + rd} x2={dx} y2={rz + rd - dw} stroke={accentGold} strokeWidth={2} />
+                            </g>
+                          );
+                        }
+                        if (d.wall === 'back') {
+                          const dx = rx + Math.max(6, Math.min(rw - dw - 6, pct * rw - dw / 2));
+                          return (
+                            <g key={d.id} className="cursor-move" onPointerDown={onDragDoor}>
+                              <rect x={dx - 2} y={rz - 2} width={dw + 4} height={dw + 4} fill="transparent" />
+                              <path d={`M ${dx} ${rz} L ${dx} ${rz + dw} A ${dw} ${dw} 0 0 0 ${dx + dw} ${rz}`} fill="none" stroke={accentGold} strokeDasharray="2.5 2" strokeWidth={1.3} />
+                              <line x1={dx} y1={rz} x2={dx} y2={rz + dw} stroke={accentGold} strokeWidth={2} />
+                            </g>
+                          );
+                        }
+                        if (d.wall === 'left') {
+                          const dy = rz + Math.max(6, Math.min(rd - dw - 6, pct * rd - dw / 2));
+                          return (
+                            <g key={d.id} className="cursor-move" onPointerDown={onDragDoor}>
+                              <rect x={rx - 2} y={dy - 2} width={dw + 4} height={dw + 4} fill="transparent" />
+                              <path d={`M ${rx} ${dy} L ${rx + dw} ${dy} A ${dw} ${dw} 0 0 1 ${rx} ${dy + dw}`} fill="none" stroke={accentGold} strokeDasharray="2.5 2" strokeWidth={1.3} />
+                              <line x1={rx} y1={dy} x2={rx + dw} y2={dy} stroke={accentGold} strokeWidth={2} />
+                            </g>
+                          );
+                        }
+                        const dy = rz + Math.max(6, Math.min(rd - dw - 6, pct * rd - dw / 2));
+                        return (
+                          <g key={d.id} className="cursor-move" onPointerDown={onDragDoor}>
+                            <rect x={rx + rw - dw - 2} y={dy - 2} width={dw + 4} height={dw + 4} fill="transparent" />
+                            <path d={`M ${rx + rw} ${dy} L ${rx + rw - dw} ${dy} A ${dw} ${dw} 0 0 0 ${rx + rw} ${dy + dw}`} fill="none" stroke={accentGold} strokeDasharray="2.5 2" strokeWidth={1.3} />
+                            <line x1={rx + rw} y1={dy} x2={rx + rw - dw} y2={dy} stroke={accentGold} strokeWidth={2} />
+                          </g>
+                        );
+                      })}
                     </g>
                   )}
 
+                  {/* Carpenter Wardrobes / Walltroops (Draggable along room walls) */}
+                  {(room.fixtures?.wardrobes || []).map((wb) => {
+                    const wLen = Math.min((wb.wall === 'front' || wb.wall === 'back' ? rw : rd) * 0.72, (wb.widthFt || 6) * PX_PER_FT);
+                    const depthPx = 11;
+                    const pct = (wb.offsetPct ?? 50) / 100;
+                    const isHoriz = wb.wall === 'front' || wb.wall === 'back';
+                    const wx = isHoriz
+                      ? rx + Math.max(5, Math.min(rw - wLen - 5, pct * rw - wLen / 2))
+                      : wb.wall === 'left'
+                      ? rx + 4
+                      : rx + rw - depthPx - 4;
+                    const wy = isHoriz
+                      ? wb.wall === 'back'
+                        ? rz + 4
+                        : rz + rd - depthPx - 4
+                      : rz + Math.max(5, Math.min(rd - wLen - 5, pct * rd - wLen / 2));
+                    const ww = isHoriz ? wLen : depthPx;
+                    const wh = isHoriz ? depthPx : wLen;
+                    return (
+                      <g
+                        key={wb.id}
+                        className="cursor-move"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          onSelectItem?.({ kind: 'room', id: room.id });
+                          setDragState({ mode: 'wardrobe', roomId: room.id, itemId: wb.id });
+                        }}
+                      >
+                        <rect x={wx} y={wy} width={ww} height={wh} fill="#78350f" fillOpacity={0.7} stroke="#d97706" strokeWidth={1.3} rx={1.5} />
+                        <line x1={wx} y1={wy} x2={wx + ww} y2={wy + wh} stroke="#fbbf24" strokeWidth={0.7} strokeOpacity={0.6} />
+                      </g>
+                    );
+                  })}
+
                   {/* Furniture Blocks */}
-                  {(room.type === 'living' || room.type === 'hall') && (
+                  {(room.type === 'living' || room.type === 'hall' || room.type === 'empty') && (
                     <g stroke={textMuted} strokeWidth={1.1} fill="none">
-                      <rect x={rx + rw * 0.25} y={rz + 8} width={rw * 0.5} height={5} fill={accentGold} fillOpacity={0.65} />
-                      <rect x={rx + rw * 0.2} y={rz + rd * 0.56} width={rw * 0.58} height={rd * 0.2} rx={2} />
-                      <rect x={rx + rw * 0.36} y={rz + rd * 0.38} width={rw * 0.28} height={rd * 0.12} />
+                      {(room.type !== 'empty'
+                        ? (room.fixtures?.showcaseStyle || 'modern-tv-wall') !== 'none'
+                        : Boolean(room.fixtures?.showcaseStyle && room.fixtures.showcaseStyle !== 'none')) && (
+                        <rect x={rx + rw * 0.25} y={rz + 8} width={rw * 0.5} height={5} fill={accentGold} fillOpacity={0.65} />
+                      )}
+                      {(room.type !== 'empty'
+                        ? (room.fixtures?.sofaCount ?? 1) > 0
+                        : (room.fixtures?.sofaCount || 0) > 0) && (
+                        <>
+                          <rect x={rx + rw * 0.2} y={rz + rd * 0.56} width={rw * 0.58} height={rd * 0.18} rx={2} />
+                          <rect x={rx + rw * 0.36} y={rz + rd * 0.38} width={rw * 0.28} height={rd * 0.12} />
+                          {(room.fixtures?.sofaStyle === 'L-Shape' || (room.fixtures?.sofaCount || 0) >= 2) && (
+                            <rect x={rx + rw * 0.14} y={rz + rd * 0.36} width={14} height={rd * 0.36} rx={2} />
+                          )}
+                        </>
+                      )}
+                    </g>
+                  )}
+                  {(room.type === 'dining' || (room.type === 'empty' && (room.fixtures?.diningSeats || 0) > 0)) && (
+                    <g stroke={textMuted} strokeWidth={1.1} fill="none">
+                      <rect x={rx + rw * 0.28} y={rz + rd * 0.32} width={rw * 0.44} height={rd * 0.34} rx={3} />
+                      <circle cx={rx + rw * 0.38} cy={rz + rd * 0.25} r={4} />
+                      <circle cx={rx + rw * 0.62} cy={rz + rd * 0.25} r={4} />
+                      <circle cx={rx + rw * 0.38} cy={rz + rd * 0.72} r={4} />
+                      <circle cx={rx + rw * 0.62} cy={rz + rd * 0.72} r={4} />
+                    </g>
+                  )}
+                  {room.type === 'veranda' && (
+                    <g stroke={textMuted} strokeWidth={1} fill="none">
+                      <rect x={rx + 12} y={rz + rd * 0.35} width={28} height={14} rx={3} />
+                      <circle cx={rx + rw * 0.65} cy={rz + rd * 0.5} r={9} />
+                    </g>
+                  )}
+                  {room.type === 'shed' && (
+                    <g stroke={textMuted} strokeWidth={1} strokeDasharray="4 3">
+                      <line x1={rx} y1={rz} x2={rx + rw} y2={rz + rd} />
+                      <line x1={rx + rw} y1={rz} x2={rx} y2={rz + rd} />
                     </g>
                   )}
                   {room.type === 'kitchen' && (
@@ -421,16 +696,26 @@ const Blueprint2D = forwardRef(function Blueprint2D(
                     <g stroke={textMuted} strokeWidth={1} fill="none">
                       <rect x={rx + 6} y={rz + 6} width={rw * 0.45} height={14} rx={2} />
                       <ellipse cx={rx + rw - 16} cy={rz + 18} rx={7} ry={10} />
-                      <rect x={rx + rw - 36} y={rz + rd - 34} width={30} height={28} strokeDasharray="3 2" />
+                      {room.fixtures?.shower !== false && (
+                        <rect x={rx + rw - 36} y={rz + rd - 34} width={30} height={28} strokeDasharray="3 2" />
+                      )}
                     </g>
                   )}
-                  {room.type === 'bedroom' && (
+                  {(room.type === 'bedroom' || (room.type === 'empty' && (room.fixtures?.bedCount || 0) > 0)) && (
                     <g stroke={textMuted} strokeWidth={1.1} fill="none">
-                      <rect x={rx + rw * 0.26} y={rz + 8} width={rw * 0.48} height={rd * 0.48} rx={2} />
-                      <rect x={rx + rw * 0.29} y={rz + 11} width={rw * 0.19} height={9} rx={1.5} />
-                      <rect x={rx + rw * 0.52} y={rz + 11} width={rw * 0.19} height={9} rx={1.5} />
-                      {/* Wardrobe ticks on left wall */}
-                      <rect x={rx + 5} y={rz + rd * 0.25} width={14} height={rd * 0.48} />
+                      {(room.type === 'bedroom' ? (room.fixtures?.bedCount ?? 1) >= 1 : (room.fixtures?.bedCount || 0) >= 1) && (
+                        <>
+                          <rect x={rx + rw * 0.26} y={rz + 8} width={rw * 0.48} height={rd * 0.48} rx={2} />
+                          <rect x={rx + rw * 0.29} y={rz + 11} width={rw * 0.19} height={9} rx={1.5} />
+                          <rect x={rx + rw * 0.52} y={rz + 11} width={rw * 0.19} height={9} rx={1.5} />
+                        </>
+                      )}
+                      {room.type === 'bedroom' && (room.fixtures?.wardrobeCount ?? 1) >= 1 && (
+                        <rect x={rx + 5} y={rz + rd * 0.25} width={14} height={rd * 0.48} />
+                      )}
+                      {room.type === 'bedroom' && (room.fixtures?.wardrobeCount ?? 1) >= 2 && (
+                        <rect x={rx + rw - 19} y={rz + rd * 0.25} width={14} height={rd * 0.48} />
+                      )}
                     </g>
                   )}
                   {room.type === 'parking' && (
@@ -448,6 +733,44 @@ const Blueprint2D = forwardRef(function Blueprint2D(
                       ))}
                     </g>
                   )}
+
+                  {/* Universal Appliances & Special Items (Fridge, Wash Machine, Aquarium, Bird Cage, Fans) */}
+                  {room.fixtures?.fridge && (
+                    <g>
+                      <rect x={rx + 8} y={rz + 8} width={14} height={14} fill="#94a3b8" fillOpacity={0.5} stroke={linePrimary} strokeWidth={1} />
+                      <text x={rx + 15} y={rz + 18} fill={textPrimary} fontSize="7" fontWeight="bold" textAnchor="middle">FR</text>
+                    </g>
+                  )}
+                  {room.fixtures?.washingMachine && (
+                    <g>
+                      <rect x={rx + rw - 22} y={rz + 8} width={14} height={14} fill="#e2e8f0" stroke={linePrimary} strokeWidth={1} />
+                      <circle cx={rx + rw - 15} cy={rz + 15} r={4} fill="none" stroke={lineDim} strokeWidth={1} />
+                    </g>
+                  )}
+                  {room.fixtures?.aquarium && (
+                    <g>
+                      <rect x={rx + rw - 38} y={rz + 6} width={28} height={10} fill="#06b6d4" fillOpacity={0.6} stroke="#0284c7" strokeWidth={1.2} />
+                      <text x={rx + rw - 24} y={rz + 14} fill="#0f172a" fontSize="6.5" fontWeight="bold" textAnchor="middle">AQUA</text>
+                    </g>
+                  )}
+                  {room.fixtures?.birdCage && (
+                    <g>
+                      <circle cx={rx + 18} cy={rz + rd - 18} r={7} fill="#f59e0b" fillOpacity={0.45} stroke="#d97706" strokeWidth={1.2} />
+                      <text x={rx + 18} y={rz + rd - 15.5} fill={textPrimary} fontSize="6.5" fontWeight="bold" textAnchor="middle">BC</text>
+                    </g>
+                  )}
+                  {(room.electrical?.fans || 0) > 0 &&
+                    Array.from({ length: Math.min(3, room.electrical.fans) }).map((_, fi) => {
+                      const fx = rx + ((fi + 1) / (Math.min(3, room.electrical.fans) + 1)) * rw;
+                      const fy = rz + rd * 0.5;
+                      return (
+                        <g key={`fan-${fi}`} stroke={lineDim} strokeWidth={1} opacity={0.75}>
+                          <line x1={fx - 6} y1={fy - 6} x2={fx + 6} y2={fy + 6} />
+                          <line x1={fx + 6} y1={fy - 6} x2={fx - 6} y2={fy + 6} />
+                          <circle cx={fx} cy={fy} r={2} fill={bg} />
+                        </g>
+                      );
+                    })}
 
                   {/* Numbered Room Circle Badge (Images 5 & 6) */}
                   <circle cx={rx + rw / 2} cy={rz + rd / 2 - 14} r={9} fill={bg} stroke={linePrimary} strokeWidth={1.2} />
@@ -481,10 +804,44 @@ const Blueprint2D = forwardRef(function Blueprint2D(
 
                   {showElectrical && (
                     <g>
-                      <line x1={rx + rw / 2} y1={rz + rd * 0.28} x2={rx + 12} y2={rz + 10} stroke="#d97706" strokeWidth={1.3} strokeDasharray="4 2" />
-                      <line x1={rx + rw / 2} y1={rz + rd * 0.28} x2={rx + rw - 10} y2={rz + rd / 2} stroke="#d97706" strokeWidth={1.3} strokeDasharray="4 2" />
                       <rect x={rx + 7} y={rz + 6} width={10} height={7} fill="#f59e0b" rx={1} />
-                      <circle cx={rx + rw / 2} cy={rz + rd * 0.28} r={4.5} fill="#facc15" stroke="#0f172a" strokeWidth={0.8} />
+                      {(() => {
+                        const count = Math.min(12, room.electrical?.lights || 2);
+                        const pts =
+                          Array.isArray(room.electrical?.lightPositions) && room.electrical.lightPositions.length > 0
+                            ? room.electrical.lightPositions
+                            : Array.from({ length: count }).map((_, li) => {
+                                const cols = count > 2 ? 2 : 1;
+                                const rows = Math.ceil(count / cols);
+                                return {
+                                  x: ((li % cols) + 1) / (cols + 1),
+                                  z: (Math.floor(li / cols) + 1) / (rows + 1),
+                                };
+                              });
+                        return pts.map((pt, li) => {
+                          const lx = rx + pt.x * rw;
+                          const ly = rz + pt.z * rd;
+                          return (
+                            <g key={`lt-${li}`}>
+                              <line x1={rx + 12} y1={rz + 10} x2={lx} y2={ly} stroke="#d97706" strokeWidth={1.1} strokeDasharray="3 2" />
+                              <circle
+                                cx={lx}
+                                cy={ly}
+                                r={5}
+                                fill="#facc15"
+                                stroke="#0f172a"
+                                strokeWidth={1}
+                                className="cursor-move"
+                                onPointerDown={(e) => {
+                                  e.stopPropagation();
+                                  onSelectItem?.({ kind: 'room', id: room.id });
+                                  setDragState({ mode: 'light', roomId: room.id, idx: li, pts });
+                                }}
+                              />
+                            </g>
+                          );
+                        });
+                      })()}
                       {(room.electrical?.ac || 0) > 0 && (
                         <rect x={rx + rw - 24} y={rz + 5} width={18} height={7} fill="#0284c7" rx={1} />
                       )}
@@ -548,6 +905,48 @@ const Blueprint2D = forwardRef(function Blueprint2D(
                 })()}
               </g>
             )}
+
+            {/* Draggable Compound Gates on 2D Sheet */}
+            {project.compound?.enabled !== false &&
+              (project.compound?.gates || []).map((g) => {
+                const isHoriz = g.side === 'front' || g.side === 'back';
+                const totalLen = isHoriz ? project.plot.width : project.plot.depth;
+                const gw = Math.min(totalLen - 2, Math.max(3, g.widthFt || 12));
+                const center = Math.max(gw / 2 + 1, Math.min(totalLen - gw / 2 - 1, ((g.offsetPct ?? 50) / 100) * totalLen));
+                const gx = isHoriz ? (center - gw / 2) * PX_PER_FT : (g.side === 'left' ? -4 : project.plot.width * PX_PER_FT - 4);
+                const gy = isHoriz ? (g.side === 'back' ? -4 : project.plot.depth * PX_PER_FT - 4) : (center - gw / 2) * PX_PER_FT;
+                return (
+                  <g
+                    key={g.id}
+                    className="cursor-move"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      setDragState({ mode: 'gate', id: g.id, side: g.side });
+                    }}
+                  >
+                    <rect
+                      x={gx}
+                      y={gy}
+                      width={isHoriz ? gw * PX_PER_FT : 8}
+                      height={isHoriz ? 8 : gw * PX_PER_FT}
+                      fill="#f59e0b"
+                      stroke="#0f172a"
+                      strokeWidth={1.4}
+                      rx={2}
+                    />
+                    <text
+                      x={isHoriz ? gx + (gw * PX_PER_FT) / 2 : gx + 12}
+                      y={isHoriz ? gy - 5 : gy + (gw * PX_PER_FT) / 2}
+                      fill={accentGold}
+                      fontSize="8"
+                      fontWeight="bold"
+                      textAnchor={isHoriz ? 'middle' : 'start'}
+                    >
+                      GATE ({g.widthFt}ft)
+                    </text>
+                  </g>
+                );
+              })}
 
             {/* Draggable / Touchable Structural Pillars */}
             {showStructure &&
@@ -732,13 +1131,45 @@ const Blueprint2D = forwardRef(function Blueprint2D(
                   )}
 
                   {!isShutter && !isCollapsible && !isTruss && (
-                    <>
-                      {Array.from({ length: bars - 1 }).map((_, idx) => {
-                        const bx = ((idx + 1) * W) / bars;
-                        return <line key={idx} x1={bx} y1={5} x2={bx} y2={H - 5} stroke={linePrimary} strokeWidth={1.6} />;
-                      })}
-                      <line x1={0} y1={H * 0.48} x2={W} y2={H * 0.48} stroke={accentGold} strokeWidth={2.5} />
-                    </>
+                    <g>
+                      {(welding.grillPattern || 'vertical') === 'horizontal' ? (
+                        Array.from({ length: Math.max(3, Math.floor(H / spacing)) - 1 }).map((_, idx) => {
+                          const by = ((idx + 1) * H) / Math.max(3, Math.floor(H / spacing));
+                          return <line key={idx} x1={5} y1={by} x2={W - 5} y2={by} stroke={linePrimary} strokeWidth={1.8} />;
+                        })
+                      ) : welding.grillPattern === 'diamond' ? (
+                        <>
+                          {Array.from({ length: bars - 1 }).map((_, idx) => {
+                            const x1 = ((idx + 1) * W) / bars;
+                            return (
+                              <g key={idx}>
+                                <line x1={x1} y1={5} x2={Math.min(W - 5, x1 + W / bars)} y2={H - 5} stroke={linePrimary} strokeWidth={1.5} />
+                                <line x1={x1} y1={H - 5} x2={Math.min(W - 5, x1 + W / bars)} y2={5} stroke={accentGold} strokeWidth={1.3} />
+                              </g>
+                            );
+                          })}
+                        </>
+                      ) : welding.grillPattern === 'geometric' ? (
+                        <>
+                          {Array.from({ length: bars - 1 }).map((_, idx) => {
+                            const bx = ((idx + 1) * W) / bars;
+                            return <line key={idx} x1={bx} y1={5} x2={bx} y2={H - 5} stroke={linePrimary} strokeWidth={1.5} />;
+                          })}
+                          {Array.from({ length: 3 }).map((_, r) => {
+                            const rx0 = W * (0.18 + r * 0.25);
+                            return <rect key={r} x={rx0} y={H * 0.22} width={W * 0.14} height={H * 0.56} fill="none" stroke={accentGold} strokeWidth={2} />;
+                          })}
+                        </>
+                      ) : (
+                        <>
+                          {Array.from({ length: bars - 1 }).map((_, idx) => {
+                            const bx = ((idx + 1) * W) / bars;
+                            return <line key={idx} x1={bx} y1={5} x2={bx} y2={H - 5} stroke={linePrimary} strokeWidth={1.6} />;
+                          })}
+                          <line x1={0} y1={H * 0.48} x2={W} y2={H * 0.48} stroke={accentGold} strokeWidth={2.5} />
+                        </>
+                      )}
+                    </g>
                   )}
 
                   {showDims && (
@@ -761,7 +1192,7 @@ const Blueprint2D = forwardRef(function Blueprint2D(
                         HEIGHT: {welding.heightFt} ft ({Math.round(welding.heightFt * 304.8)} mm)
                       </text>
                       <text x={0} y={H + 62} fill={accentGold} fontSize="10.5" fontFamily="JetBrains Mono, monospace">
-                        WELD SPEC: 4mm FILLET ALL JOINTS • SPACING @ {welding.barSpacingIn}&quot; O.C. • COATING: {weldingCalc.paint.name}
+                        WELD SPEC: 4mm FILLET ALL JOINTS • PATTERN: {(welding.grillPattern || 'vertical').toUpperCase()} • SPACING @ {welding.barSpacingIn}&quot; O.C. • COATING: {weldingCalc.paint.name}
                       </text>
                     </g>
                   )}
